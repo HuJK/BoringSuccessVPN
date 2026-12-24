@@ -22,6 +22,7 @@ TLS 分流。明確的非 TLS 流量直接穿透。解析失敗的疑似 TLS 與
 | malformed／無法完整解析的疑似 TLS | 阻斷 | 預設阻斷，可另行開啟穿透 | 同一般 |
 | 已確認第三方 QUIC | 穿透（需先完成 QUIC Initial 解析） | 同左 | 同左 |
 | Apple／未知 QUIC | **阻斷** | **阻斷，促使退回 TCP** | 穿透，標示未保護 |
+| DTLS／即時媒體握手 | **阻斷** | 穿透，標示未保護，避免破壞通話 | 穿透，標示未保護 |
 | 上游 DNS／TCP／TLS 驗證失敗 | **阻斷** | **阻斷** | **阻斷** |
 | STARTTLS 升級 | 目標是阻斷；尚未實作狀態追蹤 | 依不支援 TLS 政策；尚未實作 | 穿透；尚未實作 |
 
@@ -86,10 +87,15 @@ QUIC Initial 可依 RFC 9001 的公開參數被動解開並提取 ClientHello，
   保守候選。
 - DTLS 直接比對 `16 FE FF 00 00` 或 `16 FE FD 00 00`；後續才做握手類型與
   指紋解析。
-- 命中候選後，在尚未完成解密／指紋辨識前，Strict 與 Balanced 阻斷整個候選
-  5-tuple，Compatibility 才穿透。即使同一 flow 先前是 STUN/RTP，之後出現
-  DTLS ClientHello 仍會被阻斷。
-- 候選 flow 的下游回覆也會被阻斷，避免只擋 Client → Server 方向。
+- 命中候選後，在尚未完成解密／指紋辨識前，Strict 阻斷整個候選 5-tuple。
+  Balanced 阻斷 QUIC 以促使 TCP fallback，但 DTLS 為避免破壞即時通話而穿透並
+  標示未保護；Compatibility 兩者皆穿透。即使同一 flow 先前是 STUN/RTP，之後
+  出現 DTLS ClientHello 也仍會逐包重新判定。
+- 被阻斷的候選 flow 下游回覆也會被阻斷，避免只擋 Client → Server 方向。
+- 為降低影響，路由另外排除 RFC1918、CGNAT、loopback、link-local、ULA 與
+  multicast；APNs、電信服務與 Xcode device communication 也預設繞過，全部
+  屬於未保護例外。需要同時使用既有 WireGuard／Tailscale 時，應改用 remote
+  gateway，而非宣稱兩個 full-tunnel VPN 可共存。
 - IPv4／IPv6 分片會先在最多 32 flows、2 MiB、5 秒的 bounded reassembler 中
   重組；重疊、衝突、超限與過期分片丟棄。IPv6 hop-by-hop、routing、destination
   options 與 AH 前的 fragment header 也會處理，仍須實機驗證。

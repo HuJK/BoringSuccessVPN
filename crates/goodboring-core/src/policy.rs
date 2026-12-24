@@ -136,6 +136,7 @@ pub enum DropReason {
     UnknownTcp,
     UnsupportedTls,
     Quic,
+    DtlsHandshake,
     UpstreamValidationFailed,
     ClientRejected,
 }
@@ -150,6 +151,7 @@ pub enum PassThroughReason {
     UnknownTcpCompatibility,
     KnownThirdPartyQuic,
     QuicCompatibility,
+    DtlsUnprotected,
     UnsupportedUnprotected,
     Observation,
 }
@@ -278,6 +280,22 @@ impl FlowPolicy {
             Action::PassThrough(PassThroughReason::QuicCompatibility)
         } else {
             Action::Drop(DropReason::Quic)
+        }
+    }
+
+    /// DTLS is commonly used by real-time media where forcing TCP fallback is
+    /// impossible. Balanced keeps connectivity but explicitly leaves it outside
+    /// the mitigation until passive DTLS certificate inspection exists.
+    pub fn evaluate_dtls(&self) -> Action {
+        if self.config.allow_quic_passthrough
+            || matches!(
+                self.config.mode,
+                ProtectionMode::Balanced | ProtectionMode::Compatibility
+            )
+        {
+            Action::PassThrough(PassThroughReason::DtlsUnprotected)
+        } else {
+            Action::Drop(DropReason::DtlsHandshake)
         }
     }
 
@@ -414,12 +432,14 @@ mod tests {
             Action::PassThrough(_)
         ));
         assert_eq!(balanced.evaluate_quic(), Action::Drop(DropReason::Quic));
+        assert!(matches!(balanced.evaluate_dtls(), Action::PassThrough(_)));
 
         let compatible = FlowPolicy::new(PolicyConfig {
             mode: ProtectionMode::Compatibility,
             ..PolicyConfig::default()
         });
         assert!(matches!(compatible.evaluate_quic(), Action::PassThrough(_)));
+        assert!(matches!(compatible.evaluate_dtls(), Action::PassThrough(_)));
     }
 
     #[test]

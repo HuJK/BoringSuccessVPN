@@ -158,10 +158,13 @@ async fn run_engine(
     mut stop_rx: oneshot::Receiver<()>,
     ready_tx: std::sync::mpsc::SyncSender<std::result::Result<(), String>>,
 ) -> Result<()> {
-    let allow_quic = matches!(
-        FlowPolicy::new(config.policy.clone()).evaluate_quic(),
-        Action::PassThrough(_)
-    );
+    let (allow_quic, allow_dtls) = {
+        let policy = FlowPolicy::new(config.policy.clone());
+        (
+            matches!(policy.evaluate_quic(), Action::PassThrough(_)),
+            matches!(policy.evaluate_dtls(), Action::PassThrough(_)),
+        )
+    };
     let upstream =
         strict_client_config(TrustOptions::default()).map_err(|error| anyhow::anyhow!(error))?;
     let interceptor = Arc::new(Interceptor::new(upstream, FlowPolicy::new(config.policy)));
@@ -223,6 +226,7 @@ async fn run_engine(
     tasks.spawn(handle_udp(
         udp_socket.context("UDP socket missing")?,
         allow_quic,
+        allow_dtls,
     ));
 
     let _ = ready_tx.send(Ok(()));
@@ -236,7 +240,11 @@ async fn run_engine(
     result
 }
 
-async fn handle_udp(socket: netstack_smoltcp::UdpSocket, allow_quic: bool) -> Result<()> {
+async fn handle_udp(
+    socket: netstack_smoltcp::UdpSocket,
+    allow_quic: bool,
+    allow_dtls: bool,
+) -> Result<()> {
     let (mut read, mut write) = socket.split();
     let mut sessions = HashMap::new();
     let mut blocked_flows = HashSet::new();
@@ -251,13 +259,18 @@ async fn handle_udp(socket: netstack_smoltcp::UdpSocket, allow_quic: bool) -> Re
                 if blocked_flows.contains(&key) {
                     continue;
                 }
-                if is_quic_or_dtls_handshake_candidate(&data) && !allow_quic {
-                    // Conservative until QUIC Initial decryption and DTLS
-                    // fingerprinting are implemented. Re-check every packet so
-                    // STUN/RTP cannot whitelist a later DTLS hello on this flow.
-                    blocked_flows.insert(key);
-                    sessions.remove(&key);
-                    continue;
+                if let Some(candidate) = handshake_candidate(&data) {
+                    let allowed = match candidate {
+                        UdpHandshakeCandidate::Quic => allow_quic,
+                        UdpHandshakeCandidate::Dtls => allow_dtls,
+                    };
+                    if !allowed {
+                        // Re-check every packet so STUN/RTP cannot whitelist a
+                        // later DTLS hello on the same flow.
+                        blocked_flows.insert(key);
+                        sessions.remove(&key);
+                        continue;
+                    }
                 }
                 let stale = sessions.get(&key).is_some_and(|sender: &mpsc::Sender<Vec<u8>>| sender.is_closed());
                 if stale {
@@ -291,30 +304,41 @@ async fn handle_udp(socket: netstack_smoltcp::UdpSocket, allow_quic: bool) -> Re
     }
 }
 
-fn is_quic_or_dtls_handshake_candidate(data: &[u8]) -> bool {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UdpHandshakeCandidate {
+    Quic,
+    Dtls,
+}
+
+fn handshake_candidate(data: &[u8]) -> Option<UdpHandshakeCandidate> {
     if data.len() >= 5 && data[0] & 0x80 != 0 {
         let version = u32::from_be_bytes(data[1..5].try_into().unwrap());
         if matches!(
             version,
             0x0000_0001 | 0x6b33_43cf | 0xff00_0001..=0xff00_0022
         ) {
-            return true;
+            return Some(UdpHandshakeCandidate::Quic);
         }
         // Future/unknown QUIC versions are candidates only at the RFC client
         // Initial minimum datagram size, avoiding broad long-header blocking.
         if data.len() >= 1200 {
-            return true;
+            return Some(UdpHandshakeCandidate::Quic);
         }
     }
 
     // Conservative DTLS 1.0/1.2 (and 1.3 legacy-version) opening record:
     // handshake content type + legacy version + epoch zero. Fingerprinting and
     // handshake-type validation belong to the next classification stage.
-    data.len() >= 5
+    if data.len() >= 5
         && data[0] == 0x16
         && matches!([data[1], data[2]], [0xfe, 0xff] | [0xfe, 0xfd])
         && data[3] == 0
         && data[4] == 0
+    {
+        Some(UdpHandshakeCandidate::Dtls)
+    } else {
+        None
+    }
 }
 
 async fn udp_session(
@@ -391,41 +415,62 @@ mod tests {
 
     #[test]
     fn udp_candidates_are_detected_per_packet() {
-        assert!(!is_quic_or_dtls_handshake_candidate(&[0x00; 32])); // STUN
-        assert!(!is_quic_or_dtls_handshake_candidate(&[0x80; 32])); // RTP: version zero
-        assert!(!is_quic_or_dtls_handshake_candidate(&[0x04; 32])); // WireGuard
+        assert_eq!(handshake_candidate(&[0x00; 32]), None); // STUN
+        assert_eq!(handshake_candidate(&[0x80; 32]), None); // RTP: version zero
+        assert_eq!(handshake_candidate(&[0x04; 32]), None); // WireGuard
 
         let mut quic_v1 = vec![0u8; 1200];
         quic_v1[0] = 0x80; // Long Header; fixed bit/type are not allowlisted.
         quic_v1[1..5].copy_from_slice(&0x0000_0001u32.to_be_bytes());
-        assert!(is_quic_or_dtls_handshake_candidate(&quic_v1));
+        assert_eq!(
+            handshake_candidate(&quic_v1),
+            Some(UdpHandshakeCandidate::Quic)
+        );
         quic_v1[0] |= 0x20;
-        assert!(is_quic_or_dtls_handshake_candidate(&quic_v1));
+        assert_eq!(
+            handshake_candidate(&quic_v1),
+            Some(UdpHandshakeCandidate::Quic)
+        );
 
         let mut quic_v2 = vec![0u8; 1200];
         quic_v2[0] = 0xd0;
         quic_v2[1..5].copy_from_slice(&0x6b33_43cfu32.to_be_bytes());
-        assert!(is_quic_or_dtls_handshake_candidate(&quic_v2));
+        assert_eq!(
+            handshake_candidate(&quic_v2),
+            Some(UdpHandshakeCandidate::Quic)
+        );
 
         let mut draft = vec![0u8; 1200];
         draft[0] = 0xc0;
         draft[1..5].copy_from_slice(&0xff00_0022u32.to_be_bytes());
-        assert!(is_quic_or_dtls_handshake_candidate(&draft));
+        assert_eq!(
+            handshake_candidate(&draft),
+            Some(UdpHandshakeCandidate::Quic)
+        );
 
         let mut unknown_quic = vec![0u8; 32];
         unknown_quic[0] = 0x80;
         unknown_quic[1..5].copy_from_slice(&0xabcd_ef01u32.to_be_bytes());
-        assert!(!is_quic_or_dtls_handshake_candidate(&unknown_quic));
+        assert_eq!(handshake_candidate(&unknown_quic), None);
         unknown_quic.resize(1200, 0);
-        assert!(is_quic_or_dtls_handshake_candidate(&unknown_quic));
+        assert_eq!(
+            handshake_candidate(&unknown_quic),
+            Some(UdpHandshakeCandidate::Quic)
+        );
 
         let mut dtls = vec![0u8; 5];
         dtls.copy_from_slice(&[0x16, 0xfe, 0xfd, 0, 0]);
-        assert!(is_quic_or_dtls_handshake_candidate(&dtls));
+        assert_eq!(
+            handshake_candidate(&dtls),
+            Some(UdpHandshakeCandidate::Dtls)
+        );
         dtls[4] = 1;
-        assert!(!is_quic_or_dtls_handshake_candidate(&dtls));
+        assert_eq!(handshake_candidate(&dtls), None);
         dtls.copy_from_slice(&[0x16, 0xfe, 0xff, 0, 0]);
-        assert!(is_quic_or_dtls_handshake_candidate(&dtls));
+        assert_eq!(
+            handshake_candidate(&dtls),
+            Some(UdpHandshakeCandidate::Dtls)
+        );
     }
 
     #[test]

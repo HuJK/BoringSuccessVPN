@@ -35,8 +35,8 @@ enum VPNProfile {
         configuration.excludeLocalNetworks = true
         configuration.enforceRoutes = true
         if #available(iOS 16.4, *) {
-            configuration.excludeCellularServices = false
-            configuration.excludeAPNs = false
+            configuration.excludeCellularServices = true
+            configuration.excludeAPNs = true
         }
         if #available(iOS 17.4, *) {
             configuration.excludeDeviceCommunication = true
