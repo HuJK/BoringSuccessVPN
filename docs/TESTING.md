@@ -37,3 +37,17 @@ Use only owned test devices and servers.
 
 A successful real-device test demonstrates only the tested OS/app/protocol
 combination; it is not proof of device-wide mitigation.
+
+
+## Device smoke test — 2026-12-24
+
+On a physical iPhone 16 Pro running iOS 27.3.1:
+
+- A Release-signed app installed and the PacketTunnel started in Balanced mode.
+- The tunnel remained running instead of receiving the earlier UserInitiated stop.
+- RoamRun remained Ready for Xcode while the tunnel was active.
+- `https://www.apple.com` loaded in Safari through the tunnel.
+
+This validates basic startup, local-network bypass, and real packet forwarding on a
+patched device. It does not validate acceptance on a vulnerable iOS release, every
+learning path, revocation parity, memory ceilings, or device-wide leak resistance.

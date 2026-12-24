@@ -15,6 +15,15 @@ final class VPNController: ObservableObject {
     @Published var errorMessage: String?
 
     private var manager: NETunnelProviderManager?
+    private var statusTask: Task<Void, Never>?
+
+    init() {
+        monitorStatus()
+    }
+
+    deinit {
+        statusTask?.cancel()
+    }
 
     var statusText: String {
         switch status {
@@ -29,6 +38,7 @@ final class VPNController: ObservableObject {
     }
 
     func refresh() async {
+        log("refresh: loading preferences")
         busy = true
         defer { busy = false }
         do {
@@ -46,12 +56,15 @@ final class VPNController: ObservableObject {
             }
             status = manager?.connection.status ?? .invalid
             errorMessage = nil
+            log("refresh: status=\(statusText)")
         } catch {
             errorMessage = error.localizedDescription
+            log("refresh error: \(error.localizedDescription)")
         }
     }
 
     func activate() async {
+        log("activate: begin")
         busy = true
         defer { busy = false }
         do {
@@ -65,20 +78,53 @@ final class VPNController: ObservableObject {
                         == VPNProfile.providerBundleIdentifier
                 } ?? NETunnelProviderManager()
             }
+            log("activate: configuring profile")
             VPNProfile.configure(selected, mode: mode, observeOnly: observeOnly)
+            log("activate: saving profile")
             try await Self.save(selected)
+            log("activate: profile saved; calling startVPNTunnel")
             self.manager = selected
-            try selected.connection.startVPNTunnel(options: nil)
+            let options: [String: NSObject] = [
+                "mode": NSNumber(value: mode.rawValue),
+                "observeOnly": NSNumber(value: observeOnly),
+            ]
+            try selected.connection.startVPNTunnel(options: options)
             status = selected.connection.status
             errorMessage = nil
+            log("activate: startVPNTunnel returned; status=\(statusText)")
         } catch {
             errorMessage = error.localizedDescription
+            log("activate error: \(error.localizedDescription)")
         }
     }
 
     func deactivate() {
         manager?.connection.stopVPNTunnel()
         status = manager?.connection.status ?? .invalid
+    }
+
+    private func monitorStatus() {
+        statusTask = Task { [weak self] in
+            guard let self else { return }
+            var previous: NEVPNStatus?
+            while !Task.isCancelled {
+                let current = self.manager?.connection.status ?? .invalid
+                self.status = current
+                if current != previous {
+                    self.log("status changed: \(self.statusText)")
+                    previous = current
+                }
+                do {
+                    try await Task.sleep(for: .seconds(1))
+                } catch {
+                    return
+                }
+            }
+        }
+    }
+
+    private func log(_ message: String) {
+        print("[VPNController] \(message)")
     }
 
     private static func loadManagers() async throws -> ManagerCollection {

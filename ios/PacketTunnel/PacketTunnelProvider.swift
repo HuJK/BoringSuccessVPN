@@ -14,15 +14,19 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         options: [String: NSObject]?,
         completionHandler: @escaping (Error?) -> Void
     ) {
+        TunnelLog.reset()
+        TunnelLog.write("startTunnel options=\(String(describing: options))")
         guard tunnel == nil else {
             completionHandler(makeError(code: 1002, message: "The tunnel is already running."))
             return
         }
 
+        TunnelLog.write("Applying network settings")
         setTunnelNetworkSettings(makeGoodBoringNetworkSettings()) { [weak self] error in
             guard let self else { return }
             if let error {
                 self.logger.error("Network settings failed: \(error.localizedDescription, privacy: .public)")
+                TunnelLog.write("Network settings failed: \(error.localizedDescription)")
                 completionHandler(error)
                 return
             }
@@ -33,6 +37,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 completionHandler(self.makeError(code: 1004, message: "Unknown protection mode."))
                 return
             }
+            TunnelLog.write("Starting Rust engine mode=\(rawMode), observeOnly=\(observeOnly)")
             let context = Unmanaged.passUnretained(self).toOpaque()
             guard let tunnel = gbv_tunnel_start(
                 rawMode,
@@ -40,9 +45,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 goodBoringPacketCallback,
                 context
             ) else {
+                let message = "Rust engine startup failed: \(self.lastEngineError())"
+                TunnelLog.write(message)
                 completionHandler(self.makeError(
                     code: 1003,
-                    message: "Rust engine startup failed: \(self.lastEngineError())"
+                    message: message
                 ))
                 return
             }
@@ -52,6 +59,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             self.stateLock.unlock()
             self.schedulePacketRead()
             self.logger.info("GoodBoringCore started with mode \(rawMode), observeOnly=\(observeOnly)")
+            TunnelLog.write("Rust engine started; packet reads scheduled")
             completionHandler(nil)
         }
     }
@@ -61,6 +69,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         completionHandler: @escaping () -> Void
     ) {
         stateLock.lock()
+        TunnelLog.write("stopTunnel reason=\(reason.rawValue), engineError=\(lastEngineError())")
         active = false
         let runningTunnel = tunnel
         tunnel = nil
@@ -84,6 +93,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 } ?? -1
                 if result != 0 {
                     self.logger.debug("Packet input rejected with status \(result)")
+                    TunnelLog.write("Packet input rejected: \(result), \(self.lastEngineError())")
                 }
             }
             self.schedulePacketRead()

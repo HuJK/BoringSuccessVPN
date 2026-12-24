@@ -11,6 +11,9 @@ struct ContentView: View {
                         .foregroundStyle(controller.status == .connected ? .green : .orange)
                     Text("Experimental on-device prototype. A connected VPN state does not prove that every app or protocol is protected.")
                         .font(.callout)
+                    if controller.busy {
+                        ProgressView()
+                    }
                     if let error = controller.errorMessage {
                         Text(error)
                             .foregroundStyle(.red)

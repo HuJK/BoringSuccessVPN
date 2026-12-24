@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 static LAST_ERROR: Mutex<Option<CString>> = Mutex::new(None);
 
-fn set_error(error: impl Into<String>) {
+pub(crate) fn set_error(error: impl Into<String>) {
     let sanitized = error.into().replace('\0', " ");
     if let Ok(mut slot) = LAST_ERROR.lock() {
         *slot = CString::new(sanitized).ok();

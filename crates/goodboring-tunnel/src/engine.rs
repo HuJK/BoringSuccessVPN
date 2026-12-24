@@ -89,9 +89,10 @@ impl TunnelHandle {
                         return;
                     }
                 };
-                if let Err(error) =
-                    runtime.block_on(run_engine(config, writer, input_rx, stop_rx, ready_tx))
-                {
+                let result =
+                    runtime.block_on(run_engine(config, writer, input_rx, stop_rx, ready_tx));
+                if let Err(error) = result {
+                    crate::ffi::set_error(format!("{error:#}"));
                     tracing::error!(error = %format!("{error:#}"), "tunnel engine stopped");
                 }
             })

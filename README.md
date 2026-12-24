@@ -6,8 +6,9 @@ It does not patch iOS and must not be represented as complete protection.
 
 > **Current status: experimental on-device prototype, not production-ready.**
 > The Rust engine is linked into PacketTunnel and defaults to Balanced mode. Host and
-> packet-level tests pass, but real-device routing, vulnerable-client acceptance,
-> memory, and leak behavior still require validation.
+> packet-level tests pass. A Release build also starts on an iPhone 16 Pro running
+> iOS 27.3.1, preserves RoamRun, and loads apple.com. Vulnerable-client acceptance,
+> memory, and comprehensive leak behavior still require validation.
 
 ## Implemented
 
@@ -53,8 +54,9 @@ It does not patch iOS and must not be represented as complete protection.
 - mTLS or channel-binding interception. Exact host/port manual bypass is needed
   and remains unprotected.
 - STARTTLS protocol parsers, transparent proxying, or production root/CRL updates.
-- Real vulnerable-device validation, pinning compatibility tests, memory/jetsam
-  measurements, leak tests, and App Store eligibility.
+- Vulnerable-device acceptance, pinning compatibility tests, memory/jetsam
+  measurements, comprehensive leak tests, and App Store eligibility. A patched-device
+  Release smoke test passes, but is not proof of mitigation.
 
 Apple's [TN3120](https://developer.apple.com/documentation/technotes/tn3120-expected-use-cases-for-network-extension-packet-tunnel-providers)
 says packets read from `NEPacketTunnelFlow` are intended to be sent to a remote

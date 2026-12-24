@@ -51,4 +51,4 @@ schemes:
         GoodBoringVPN: all
         PacketTunnel: all
     run:
-      config: Debug
+      config: Release
