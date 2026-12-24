@@ -32,14 +32,14 @@ enum VPNProfile {
             "observeOnly": NSNumber(value: observeOnly),
         ]
         configuration.includeAllNetworks = true
-        configuration.excludeLocalNetworks = false
+        configuration.excludeLocalNetworks = true
         configuration.enforceRoutes = true
         if #available(iOS 16.4, *) {
             configuration.excludeCellularServices = false
             configuration.excludeAPNs = false
         }
         if #available(iOS 17.4, *) {
-            configuration.excludeDeviceCommunication = false
+            configuration.excludeDeviceCommunication = true
         }
         manager.protocolConfiguration = configuration
         manager.isEnabled = true

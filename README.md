@@ -39,6 +39,8 @@ It does not patch iOS and must not be represented as complete protection.
   bounded NAT sessions; suspected handshakes block outside Compatibility mode.
 - XcodeGen iOS app and PacketTunnel extension with full IPv4/IPv6 route,
   full-tunnel profile installation, start/stop controls, and mode/observation settings.
+  Local networks and Xcode device communication bypass the tunnel so LAN port
+  forwarding and debugging remain reachable; these paths are unprotected.
 
 ## Explicitly not implemented
 

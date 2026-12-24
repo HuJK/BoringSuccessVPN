@@ -15,7 +15,8 @@
 - Malicious destinations, compromised trusted roots, device compromise, and
   attacks outside the network.
 - Apple/system flows that occur before tunnel startup, during restart, or in
-  mandatory system exclusion paths.
+  mandatory system exclusion paths. Local-network and Xcode device-communication
+  traffic is also deliberately excluded to keep inbound LAN debugging usable.
 - Traffic deliberately passed through for mTLS, compatibility, or pinning.
 - Certificate pinning behavior in every app. Pinning based on an already
   sanitized `SecTrust` chain needs specific real-device testing.
