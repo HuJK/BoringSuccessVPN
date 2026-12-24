@@ -1,0 +1,89 @@
+# 三種保護模式與學習政策
+
+## 核心原則
+
+只有能完整解析的 TLS ClientHello（以及未來正確解析的 QUIC Initial）才進入
+TLS 分流。明確的非 TLS 流量直接穿透。解析失敗的疑似 TLS 與非 TLS 分開處理，
+避免攻擊者破壞幾個封包位元就觸發「非 TLS」放行。
+
+指紋只能代表「某次測量過的 TLS stack 特徵」，不能證明 App Bundle ID。App 可
+調整 Apple TLS 參數，第三方也能模仿 Safari；因此不以「不像 Apple」推定為安全。
+
+## 模式表
+
+| 流量／事件 | 嚴格 Strict | 一般 Balanced | 相容 Compatibility |
+| --- | --- | --- | --- |
+| 明確非 TLS | 穿透 | 穿透 | 穿透 |
+| 指紋庫已確認的第三方 TLS | 穿透 | 穿透 | 穿透 |
+| 可安全自攔截的漏洞 Apple TLS | MITM＋嚴格上游驗證 | 同左 | 同左 |
+| Apple pinning／不支援的 TLS | **阻斷** | 穿透，標示未保護 | 穿透，標示未保護 |
+| mTLS／channel binding | **阻斷；目前需手動例外** | 目標是穿透並標示；目前需手動例外 | 同一般 |
+| 未知 TLS 指紋 | **阻斷** | 強憑證 alert 後學習穿透，標示未保護 | 同一般 |
+| malformed／無法完整解析的疑似 TLS | 阻斷 | 預設阻斷，可另行開啟穿透 | 同一般 |
+| 已確認第三方 QUIC | 穿透（需先完成 QUIC Initial 解析） | 同左 | 同左 |
+| Apple／未知 QUIC | **阻斷** | **阻斷，促使退回 TCP** | 穿透，標示未保護 |
+| 上游 DNS／TCP／TLS 驗證失敗 | **阻斷** | **阻斷** | **阻斷** |
+| STARTTLS 升級 | 目標是阻斷；尚未實作狀態追蹤 | 依不支援 TLS 政策；尚未實作 | 穿透；尚未實作 |
+
+「只觀察、不攔截」是獨立開關，不是第四種保護模式。開啟後流量只分類與穿透，
+**完全沒有 CVE 緩解效果**，適合先蒐集數天的流量樣本。
+
+## 指紋庫
+
+核心支援精確 JA4 規則，每筆必須包含：
+
+- JA4；
+- `AppleSystem` 或 `KnownThirdParty` 分類；
+- 函式庫名稱；
+- 實測的 iOS／函式庫版本。
+
+目前不內建未經實測的規則。應分別在每台目標 iOS 版本收集 URLSession、
+WKWebView、Network.framework、OpenSSL、Flutter、Cronet、Go、Rustls 等測試 App
+的 ClientHello。uTLS 偽裝、extension permutation、ALPN 與自訂 cipher 都要列入
+誤判測試。
+
+## 學習規則
+
+1. 只有「上游已完整驗證＋手機側明確憑證錯誤 alert」能觸發學習。
+2. 上游驗證失敗永不學習、永不建立穿透例外。
+3. EOF、RST、timeout 與一般握手錯誤不是學習訊號；未來可為弱訊號另外加連續
+   失敗次數門檻，但不與強憑證 alert 混用。
+4. key 使用 **SNI＋JA4**，不是只有網域。沒有 SNI 時才退回目的 host。
+5. 已確認第三方 TLS 可直接穿透；一般／相容模式的未知拒絕可學習為未保護穿透。
+   嚴格模式必須由管理者明確開啟拒絕後穿透。
+6. 當次中止的 handshake 不重放，等待 App 重試。
+7. 曾成功 MITM 的 key 永不被後續失敗自動降級為穿透。
+8. 學習紀錄預設 **7 天**過期；iOS 版本字串改變時清空學習與成功 MITM 紀錄。
+9. 自簽 NAS、企業內部 CA 與已知 mTLS 服務使用手動例外，不自動信任。
+
+## TLS 1.2 與 QUIC 的後續被動檢查
+
+TLS 1.2 的伺服器 Certificate 訊息為明文，可在原樣穿透時做 DER 完整性檢查並
+阻斷 malformed leaf；這可降低對 mTLS 的干擾。但被動檢查不等於完整 SecTrust、
+revocation 或 CT 驗證。
+
+QUIC Initial 可依 RFC 9001 的公開參數被動解開並提取 ClientHello，但未實作前，
+本專案不會宣稱能區分 Apple／第三方 QUIC，也不會以 UDP/443 的 JA4 做自動放行。
+
+## UDP 逐封包分類
+
+每個 UDP datagram 在進入 NAT session 前都獨立檢查，不把第一包的結果永久套用
+到整個 5-tuple：
+
+- 不是 QUIC Long Header Initial 候選、也不是 epoch 0 DTLS ClientHello 的封包，
+  以有界 NAT session 穿透。WireGuard、KCP、STUN、RTP、遊戲與隨機二進制不必
+  逐一建立協議名單。
+- QUIC 檢查 Long Header 高位與 v1／v2／`ff000001`–`ff000022` 版本；已知
+  版本不額外要求 Fixed bit 或 Initial type。未知版本需至少 1200 bytes 才採
+  保守候選。
+- DTLS 直接比對 `16 FE FF 00 00` 或 `16 FE FD 00 00`；後續才做握手類型與
+  指紋解析。
+- 命中候選後，在尚未完成解密／指紋辨識前，Strict 與 Balanced 阻斷整個候選
+  5-tuple，Compatibility 才穿透。即使同一 flow 先前是 STUN/RTP，之後出現
+  DTLS ClientHello 仍會被阻斷。
+- 候選 flow 的下游回覆也會被阻斷，避免只擋 Client → Server 方向。
+- IPv4／IPv6 分片會先在最多 32 flows、2 MiB、5 秒的 bounded reassembler 中
+  重組；重疊、衝突、超限與過期分片丟棄。IPv6 hop-by-hop、routing、destination
+  options 與 AH 前的 fragment header 也會處理，仍須實機驗證。
+- 私有封裝內層 TLS、VPN 啟動前已建立的 QUIC、以及繞過 VPN 的系統流量不在
+  這套逐包規則的保護範圍內。

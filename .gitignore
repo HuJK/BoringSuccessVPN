@@ -1,0 +1,9 @@
+/target
+/.build
+.DS_Store
+ios/.build/
+ios/build/
+ios/GoodBoringVPN.xcodeproj/
+ios/Frameworks/
+*.xcuserstate
+xcuserdata/
