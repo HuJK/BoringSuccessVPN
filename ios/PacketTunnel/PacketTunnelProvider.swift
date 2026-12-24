@@ -27,7 +27,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 return
             }
 
-            let rawMode = (options?["mode"] as? NSNumber)?.uint32Value ?? GbvProtectionModeStrict.rawValue
+            let rawMode = (options?["mode"] as? NSNumber)?.uint32Value ?? GbvProtectionModeBalanced.rawValue
             let observeOnly = (options?["observeOnly"] as? NSNumber)?.boolValue ?? false
             guard rawMode <= GbvProtectionModeCompatibility.rawValue else {
                 completionHandler(self.makeError(code: 1004, message: "Unknown protection mode."))

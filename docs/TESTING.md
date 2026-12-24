@@ -9,7 +9,8 @@ RUN_LOOPBACK_TESTS=1 ./scripts/verify.sh
 
 The ordinary suite validates fragmented ClientHello parsing, the official JA4
 worked example, policy isolation, invalid roots, DER corruption, exact malformed
-DER emission in TLS 1.2, and rejection by normal Rustls. Loopback tests cover a
+DER emission in TLS 1.2, rejection by normal Rustls, fragmented TLS 1.2 passive
+inspection, malformed-chain blocking, and TLS 1.3 policy handoff. Loopback tests cover a
 local CA origin, manual passthrough, and invalid-upstream behavior.
 
 ## Required real-device tests

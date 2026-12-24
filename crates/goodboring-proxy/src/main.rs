@@ -22,7 +22,7 @@ use tracing::{info, warn};
     long_about = None
 )]
 struct Arguments {
-    #[arg(long, value_enum, default_value_t = ModeArgument::Strict)]
+    #[arg(long, value_enum, default_value_t = ModeArgument::Balanced)]
     mode: ModeArgument,
 
     /// Classify and pass traffic without attempting mitigation.

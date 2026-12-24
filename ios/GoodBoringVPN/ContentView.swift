@@ -35,11 +35,14 @@ struct ContentView: View {
                     }
                 }
 
-                Section("Strict defaults") {
+                Section("\(controller.mode.title) policy") {
                     LabeledContent("Non-TLS", value: "Pass")
                     LabeledContent("Measured third-party TLS", value: "Pass")
-                    LabeledContent("Unknown / unsupported TLS", value: "Drop")
-                    LabeledContent("QUIC / HTTP/3", value: "Drop")
+                    LabeledContent(
+                        "Unknown / unsupported TLS",
+                        value: controller.mode == .strict ? "Drop" : "Pass + TLS 1.2 check"
+                    )
+                    LabeledContent("QUIC / HTTP/3", value: controller.mode == .compatibility ? "Pass" : "Drop")
                     LabeledContent("Upstream failure", value: "Drop")
                     LabeledContent("Learning expiry", value: "7 days")
                 }

@@ -1,6 +1,7 @@
 use anyhow::{Context, Result, bail};
 use goodboring_core::boringfail::BoringfailIdentity;
 use goodboring_core::policy::{Action, Destination, FlowPolicy, UpstreamValidation};
+use goodboring_core::tls12::{Tls12Inspection, Tls12Inspector};
 use goodboring_core::upstream::server_name;
 use goodboring_core::{ClientHello, ClientHelloDecoder};
 use rustls::ClientConfig;
@@ -117,8 +118,17 @@ impl Proxy {
         reason: goodboring_core::PassThroughReason,
     ) -> Result<()> {
         info!(host = %destination.host, ?reason, "explicit passthrough");
+        let inspect = matches!(
+            reason,
+            goodboring_core::PassThroughReason::Manual(_)
+                | goodboring_core::PassThroughReason::LearnedRejectedUnprotected
+                | goodboring_core::PassThroughReason::UnsupportedUnprotected
+        );
         let mut upstream = connect_tcp(&destination).await?;
         upstream.write_all(&encoded_hello).await?;
+        if inspect {
+            inspect_tls12_upstream(&mut upstream, &mut client).await?;
+        }
         tokio::io::copy_bidirectional(&mut client, &mut upstream).await?;
         Ok(())
     }
@@ -235,6 +245,31 @@ fn is_certificate_rejection(error: &io::Error) -> bool {
                 )
             )
         })
+}
+
+async fn inspect_tls12_upstream<S>(upstream: &mut TcpStream, client: &mut S) -> Result<()>
+where
+    S: AsyncWrite + Unpin,
+{
+    let mut inspector = Tls12Inspector::default();
+    timeout(UPSTREAM_CONNECT_TIMEOUT, async {
+        let mut buffer = [0u8; 4096];
+        loop {
+            let count = upstream.read(&mut buffer).await?;
+            if count == 0 {
+                bail!("EOF before passive TLS inspection completed");
+            }
+            match inspector.push(&buffer[..count])? {
+                Tls12Inspection::Pending => {}
+                Tls12Inspection::Valid | Tls12Inspection::UnsupportedVersion => {
+                    client.write_all(inspector.buffered_bytes()).await?;
+                    return Ok(());
+                }
+            }
+        }
+    })
+    .await
+    .context("passive TLS inspection timeout")?
 }
 
 async fn connect_tcp(destination: &Destination) -> Result<TcpStream> {
@@ -464,6 +499,7 @@ mod tests {
 
     struct TestPki {
         server_config: Arc<ServerConfig>,
+        tls12_server_config: Arc<ServerConfig>,
         client_config: Arc<ClientConfig>,
     }
 
@@ -480,13 +516,19 @@ mod tests {
         let leaf_params = CertificateParams::new(vec!["localhost".to_owned()]).unwrap();
         let leaf_key = KeyPair::generate().unwrap();
         let leaf_certificate = leaf_params.signed_by(&leaf_key, &issuer).unwrap();
+        let leaf_key_der =
+            || PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(leaf_key.serialize_der()));
         let server_config = ServerConfig::builder()
             .with_no_client_auth()
-            .with_single_cert(
-                vec![leaf_certificate.der().clone()],
-                PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(leaf_key.serialize_der())),
-            )
+            .with_single_cert(vec![leaf_certificate.der().clone()], leaf_key_der())
             .unwrap();
+        let tls12_server_config =
+            ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+                .with_protocol_versions(&[&rustls::version::TLS12])
+                .unwrap()
+                .with_no_client_auth()
+                .with_single_cert(vec![leaf_certificate.der().clone()], leaf_key_der())
+                .unwrap();
         let client_config = strict_client_config(TrustOptions {
             additional_roots: vec![ca_certificate.der().clone()],
             crls: Vec::new(),
@@ -494,6 +536,7 @@ mod tests {
         .unwrap();
         TestPki {
             server_config: Arc::new(server_config),
+            tls12_server_config: Arc::new(tls12_server_config),
             client_config,
         }
     }
@@ -579,6 +622,34 @@ mod tests {
                 host: "localhost".to_owned(),
                 port: origin_port,
                 reason: "test mTLS".to_owned(),
+            }],
+            ..PolicyConfig::default()
+        });
+        let proxy = Arc::new(Proxy::new(pki.client_config.clone(), policy, 4));
+        let proxy_address = start_proxy(proxy).await;
+        let socket = connect_via_proxy(proxy_address, origin_port).await;
+        let mut tls = TlsConnector::from(pki.client_config)
+            .connect(server_name("localhost").unwrap(), socket)
+            .await
+            .unwrap();
+        tls.write_all(b"ping").await.unwrap();
+        let mut pong = [0; 4];
+        tls.read_exact(&mut pong).await.unwrap();
+        assert_eq!(&pong, b"pong");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires loopback TCP sockets"]
+    async fn manual_bypass_tls12_passive_inspection_relays_valid_chain() {
+        let pki = test_pki();
+        let origin = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin_port = origin.local_addr().unwrap().port();
+        tokio::spawn(origin_server(origin, pki.tls12_server_config.clone(), true));
+        let policy = FlowPolicy::new(PolicyConfig {
+            manual_bypass: vec![BypassRule {
+                host: "localhost".to_owned(),
+                port: origin_port,
+                reason: "test TLS 1.2 mTLS".to_owned(),
             }],
             ..PolicyConfig::default()
         });

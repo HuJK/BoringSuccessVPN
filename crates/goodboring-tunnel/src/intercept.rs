@@ -1,6 +1,7 @@
 use anyhow::{Context, Result, bail};
 use goodboring_core::boringfail::BoringfailIdentity;
 use goodboring_core::policy::{Action, Destination, FlowPolicy, UpstreamValidation};
+use goodboring_core::tls12::{Tls12Inspection, Tls12Inspector};
 use goodboring_core::upstream::server_name;
 use goodboring_core::{ClientHello, ClientHelloDecoder, PassThroughReason};
 use rustls::ClientConfig;
@@ -94,8 +95,17 @@ impl Interceptor {
         S: AsyncRead + AsyncWrite + Unpin,
     {
         debug!(%original, ?reason, "passing flow through");
+        let inspect = matches!(
+            reason,
+            PassThroughReason::Manual(_)
+                | PassThroughReason::LearnedRejectedUnprotected
+                | PassThroughReason::UnsupportedUnprotected
+        );
         let mut upstream = connect_tcp(original).await?;
         upstream.write_all(&buffered).await?;
+        if inspect {
+            inspect_tls12_upstream(&mut upstream, &mut client).await?;
+        }
         tokio::io::copy_bidirectional(&mut client, &mut upstream).await?;
         Ok(())
     }
@@ -174,6 +184,37 @@ impl Interceptor {
         tokio::io::copy_bidirectional(&mut downstream, &mut upstream).await?;
         Ok(())
     }
+}
+
+async fn inspect_tls12_upstream<S>(upstream: &mut TcpStream, client: &mut S) -> Result<()>
+where
+    S: AsyncWrite + Unpin,
+{
+    let mut inspector = Tls12Inspector::default();
+    timeout(UPSTREAM_TIMEOUT, async {
+        let mut buffer = [0u8; 4096];
+        loop {
+            let count = upstream.read(&mut buffer).await?;
+            if count == 0 {
+                bail!("EOF before passive TLS inspection completed");
+            }
+            match inspector.push(&buffer[..count])? {
+                Tls12Inspection::Pending => {}
+                Tls12Inspection::Valid => {
+                    client.write_all(inspector.buffered_bytes()).await?;
+                    return Ok(());
+                }
+                Tls12Inspection::UnsupportedVersion => {
+                    // The caller already authorized passthrough. TLS 1.3 cannot
+                    // be passively inspected, but no stronger claim is made.
+                    client.write_all(inspector.buffered_bytes()).await?;
+                    return Ok(());
+                }
+            }
+        }
+    })
+    .await
+    .context("passive TLS inspection timeout")?
 }
 
 async fn connect_tcp(address: SocketAddr) -> Result<TcpStream> {

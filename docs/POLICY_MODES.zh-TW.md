@@ -18,7 +18,7 @@ TLS 分流。明確的非 TLS 流量直接穿透。解析失敗的疑似 TLS 與
 | 可安全自攔截的漏洞 Apple TLS | MITM＋嚴格上游驗證 | 同左 | 同左 |
 | Apple pinning／不支援的 TLS | **阻斷** | 穿透，標示未保護 | 穿透，標示未保護 |
 | mTLS／channel binding | **阻斷；目前需手動例外** | 目標是穿透並標示；目前需手動例外 | 同一般 |
-| 未知 TLS 指紋 | **阻斷** | 強憑證 alert 後學習穿透，標示未保護 | 同一般 |
+| 未知 TLS 指紋 | **阻斷** | 強憑證 alert 後學習穿透；TLS 1.2 另做被動檢查 | 同一般 |
 | malformed／無法完整解析的疑似 TLS | 阻斷 | 預設阻斷，可另行開啟穿透 | 同一般 |
 | 已確認第三方 QUIC | 穿透（需先完成 QUIC Initial 解析） | 同左 | 同左 |
 | Apple／未知 QUIC | **阻斷** | **阻斷，促使退回 TCP** | 穿透，標示未保護 |
@@ -56,11 +56,19 @@ WKWebView、Network.framework、OpenSSL、Flutter、Cronet、Go、Rustls 等測�
 8. 學習紀錄預設 **7 天**過期；iOS 版本字串改變時清空學習與成功 MITM 紀錄。
 9. 自簽 NAS、企業內部 CA 與已知 mTLS 服務使用手動例外，不自動信任。
 
-## TLS 1.2 與 QUIC 的後續被動檢查
+## TLS 1.2 被動檢查（已實作）與 QUIC 的後續檢查
 
-TLS 1.2 的伺服器 Certificate 訊息為明文，可在原樣穿透時做 DER 完整性檢查並
-阻斷 malformed leaf；這可降低對 mTLS 的干擾。但被動檢查不等於完整 SecTrust、
-revocation 或 CT 驗證。
+TLS 1.2 的伺服器 Certificate 訊息為明文。目前 manual、學習後拒絕與不支援 TLS
+的 passthrough 路徑會暫存 ServerHello／Certificate；確認協商 TLS 1.2 且整條鏈
+每張憑證都通過 DER 解析後，才釋放給 App。Malformed leaf 會在送達客户端前被
+阻斷，mTLS 不需終止客户端私鑰握手。
+
+TLS 1.3 的憑證加密，會交回原本已授權的 passthrough 政策。被動檢查不等於完整
+SecTrust／WebPKI 的 hostname、trust、revocation 或 CT 驗證；它是結構檢查，用來
+阻擋此 CVE 的畸形鏈，不取代客户端自身的正確驗證。
+
+無法只由 ClientHello 判定客户端是否已修補。Balanced 使用「上游驗證成功＋客户端
+明確拒絕 malformed leaf」作為後續穿透訊號，TLS 1.2 再套用上述被動檢查。
 
 QUIC Initial 可依 RFC 9001 的公開參數被動解開並提取 ClientHello，但未實作前，
 本專案不會宣稱能區分 Apple／第三方 QUIC，也不會以 UDP/443 的 JA4 做自動放行。

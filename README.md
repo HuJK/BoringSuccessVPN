@@ -5,7 +5,7 @@ CVE-2026-114015 on Apple devices that cannot immediately install a fixed release
 It does not patch iOS and must not be represented as complete protection.
 
 > **Current status: experimental on-device prototype, not production-ready.**
-> The Rust engine is linked into PacketTunnel and defaults to Strict mode. Host and
+> The Rust engine is linked into PacketTunnel and defaults to Balanced mode. Host and
 > packet-level tests pass, but real-device routing, vulnerable-client acceptance,
 > memory, and leak behavior still require validation.
 
@@ -17,6 +17,9 @@ It does not patch iOS and must not be represented as complete protection.
 - Strict, Balanced, Compatibility, plus a separate observe-only switch.
 - Non-TLS and measured third-party TLS pass; unknown/Apple QUIC drops outside Compatibility.
 - Upstream Rustls/WebPKI certificate-chain, hostname, and validity verification.
+- Passive TLS 1.2 passthrough inspection: ServerHello/Certificate bytes are held
+  until the chain parses; malformed leaves are blocked before reaching the app.
+  TLS 1.3 falls back to the selected passthrough policy.
 - Optional CRL input in the core API. The current CLI does not yet fetch/update
   CRLs or OCSP and therefore does not claim SecTrust revocation/CT parity.
 - Per-process ECDSA interception identity with no persistent trusted CA.
@@ -43,6 +46,8 @@ It does not patch iOS and must not be represented as complete protection.
   fingerprints/passive certificate checks, and IP-fragment reassembly tests.
 - Persistent/user-editable fingerprint and learning stores, plus per-flow UI
   diagnostics. The measured fingerprint database currently starts empty.
+- Passive TLS 1.2 trust/hostname/revocation validation: the inspector currently
+  enforces certificate structure, not full SecTrust/WebPKI policy.
 - mTLS or channel-binding interception. Exact host/port manual bypass is needed
   and remains unprotected.
 - STARTTLS protocol parsers, transparent proxying, or production root/CRL updates.
@@ -116,7 +121,7 @@ entitlement. The bundle IDs are `org.hujk.goodboringvpn` and
 `org.hujk.goodboringvpn.PacketTunnel`. Enable **Network Extensions → Packet
 Tunnel** for both App IDs; Personal VPN is not required. See
 [docs/IOS_SIGNING.zh-TW.md](docs/IOS_SIGNING.zh-TW.md) for Portal instructions.
-The extension starts the Rust engine with the selected mode (Strict by default). A successful build or a
+The extension starts the Rust engine with the selected mode (Balanced by default). A successful build or a
 connected VPN indicator does not establish device-wide protection.
 
 ## Security model

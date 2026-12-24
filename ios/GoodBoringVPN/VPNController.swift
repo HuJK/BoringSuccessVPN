@@ -10,7 +10,7 @@ private struct ManagerCollection: @unchecked Sendable {
 final class VPNController: ObservableObject {
     @Published private(set) var status: NEVPNStatus = .invalid
     @Published private(set) var busy = false
-    @Published var mode: ProtectionModeSetting = .strict
+    @Published var mode: ProtectionModeSetting = .balanced
     @Published var observeOnly = false
     @Published var errorMessage: String?
 

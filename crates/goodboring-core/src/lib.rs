@@ -6,6 +6,7 @@
 pub mod boringfail;
 pub mod client_hello;
 pub mod policy;
+pub mod tls12;
 pub mod upstream;
 
 pub use client_hello::{ClientHello, ClientHelloDecoder, ClientHelloError};

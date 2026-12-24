@@ -33,6 +33,9 @@ can substitute for the endpoint. The upstream leg must never use
   previously completed MITM.
 - `upstream`: Mozilla Web PKI roots, optional additional roots and CRLs, safe TLS
   protocol versions, and standard server-name verification.
+- `tls12`: bounded passive ServerHello/Certificate parsing. TLS 1.2 passthrough
+  bytes are withheld until every presented certificate parses as DER. TLS 1.3 is
+  returned to policy because its certificates are encrypted.
 - `boringfail`: per-process key generation, targeted DER validity corruption,
   bounded origin chains, and a custom Rustls certificate resolver.
 
