@@ -16,7 +16,8 @@ fi
 "$RUSTUP" target add --toolchain "$TOOLCHAIN" aarch64-apple-ios aarch64-apple-ios-sim
 
 for TARGET in aarch64-apple-ios aarch64-apple-ios-sim; do
-    "$RUSTUP" run "$TOOLCHAIN" cargo build \
+    "$RUSTUP" run "$TOOLCHAIN" cargo clean --release -p ring --target "$TARGET"
+    IPHONEOS_DEPLOYMENT_TARGET=16.0 "$RUSTUP" run "$TOOLCHAIN" cargo build \
         -p goodboring-tunnel \
         --release \
         --target "$TARGET"
