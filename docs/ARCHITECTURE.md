@@ -76,9 +76,10 @@ starts a current-thread Rust runtime through a C ABI.
 6. The packet-level test suite verifies a real TCP SYN produces SYN-ACK through
    the callback. It does not replace physical-device routing tests.
 
-Remaining data-plane work includes QUIC Initial decryption, DTLS fingerprinting,
-passive TLS/DTLS 1.2 certificate checks, fragmentation tests, persistent policy
-storage, and memory measurements on target devices.
+Remaining data-plane work includes QUIC Initial decryption, DTLS fingerprinting
+and passive certificate checks, persistent policy storage, and memory
+measurements on target devices. IPv4/IPv6 fragment reassembly and passive TLS 1.2
+inspection are implemented and covered by packet/unit tests.
 
 ## Platform constraint
 

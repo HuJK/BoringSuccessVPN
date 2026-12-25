@@ -1,5 +1,6 @@
 use crate::fragment::FragmentReassembler;
 use crate::intercept::Interceptor;
+use crate::stats::{TunnelStats, TunnelStatsSnapshot};
 use anyhow::{Context, Result};
 use futures::{SinkExt, StreamExt};
 use goodboring_core::upstream::{TrustOptions, strict_client_config};
@@ -65,6 +66,7 @@ pub struct TunnelHandle {
     input: mpsc::Sender<Vec<u8>>,
     stop: Option<oneshot::Sender<()>>,
     thread: Option<std::thread::JoinHandle<()>>,
+    stats: Arc<TunnelStats>,
 }
 
 impl TunnelHandle {
@@ -75,6 +77,8 @@ impl TunnelHandle {
         let (input, input_rx) = mpsc::channel(INPUT_QUEUE_PACKETS);
         let (stop, stop_rx) = oneshot::channel();
         let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel(1);
+        let stats = Arc::new(TunnelStats::default());
+        let engine_stats = Arc::clone(&stats);
         let thread = std::thread::Builder::new()
             .name("goodboring-engine".to_owned())
             .stack_size(1024 * 1024)
@@ -89,8 +93,14 @@ impl TunnelHandle {
                         return;
                     }
                 };
-                let result =
-                    runtime.block_on(run_engine(config, writer, input_rx, stop_rx, ready_tx));
+                let result = runtime.block_on(run_engine(
+                    config,
+                    writer,
+                    input_rx,
+                    stop_rx,
+                    ready_tx,
+                    engine_stats,
+                ));
                 if let Err(error) = result {
                     crate::ffi::set_error(format!("{error:#}"));
                     tracing::error!(error = %format!("{error:#}"), "tunnel engine stopped");
@@ -102,6 +112,7 @@ impl TunnelHandle {
                 input,
                 stop: Some(stop),
                 thread: Some(thread),
+                stats,
             }),
             Ok(Err(error)) => {
                 let _ = thread.join();
@@ -122,6 +133,10 @@ impl TunnelHandle {
         self.input
             .try_send(packet.to_vec())
             .map_err(|error| anyhow::anyhow!("input queue rejected packet: {error}"))
+    }
+
+    pub fn stats_snapshot(&self) -> TunnelStatsSnapshot {
+        self.stats.snapshot()
     }
 
     pub fn shutdown(&mut self) {
@@ -157,6 +172,7 @@ async fn run_engine(
     mut input_rx: mpsc::Receiver<Vec<u8>>,
     mut stop_rx: oneshot::Receiver<()>,
     ready_tx: std::sync::mpsc::SyncSender<std::result::Result<(), String>>,
+    stats: Arc<TunnelStats>,
 ) -> Result<()> {
     let (allow_quic, allow_dtls) = {
         let policy = FlowPolicy::new(config.policy.clone());
@@ -167,7 +183,11 @@ async fn run_engine(
     };
     let upstream =
         strict_client_config(TrustOptions::default()).map_err(|error| anyhow::anyhow!(error))?;
-    let interceptor = Arc::new(Interceptor::new(upstream, FlowPolicy::new(config.policy)));
+    let interceptor = Arc::new(Interceptor::new(
+        upstream,
+        FlowPolicy::new(config.policy),
+        Arc::clone(&stats),
+    ));
     let (stack, runner, udp_socket, tcp_listener) = StackBuilder::default()
         .enable_tcp(true)
         .enable_udp(true)
@@ -227,6 +247,7 @@ async fn run_engine(
         udp_socket.context("UDP socket missing")?,
         allow_quic,
         allow_dtls,
+        stats,
     ));
 
     let _ = ready_tx.send(Ok(()));
@@ -244,6 +265,7 @@ async fn handle_udp(
     socket: netstack_smoltcp::UdpSocket,
     allow_quic: bool,
     allow_dtls: bool,
+    stats: Arc<TunnelStats>,
 ) -> Result<()> {
     let (mut read, mut write) = socket.split();
     let mut sessions = HashMap::new();
@@ -265,6 +287,10 @@ async fn handle_udp(
                         UdpHandshakeCandidate::Dtls => allow_dtls,
                     };
                     if !allowed {
+                        match candidate {
+                            UdpHandshakeCandidate::Quic => stats.inc_udp_quic_blocked(),
+                            UdpHandshakeCandidate::Dtls => stats.inc_udp_dtls_blocked(),
+                        }
                         // Re-check every packet so STUN/RTP cannot whitelist a
                         // later DTLS hello on the same flow.
                         blocked_flows.insert(key);
@@ -285,10 +311,10 @@ async fn handle_udp(
                     tasks.spawn(udp_session(outbound_rx, response, local, remote));
                     sessions.insert(key, outbound);
                 }
-                if let Some(sender) = sessions.get(&key) {
-                    // Bounded backpressure: excess datagrams drop rather than
-                    // consuming extension memory without limit.
-                    let _ = sender.try_send(data);
+                if let Some(sender) = sessions.get(&key)
+                    && sender.try_send(data).is_ok()
+                {
+                    stats.inc_udp_passthrough();
                 }
             }
             Some(message) = response_rx.recv() => {

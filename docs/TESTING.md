@@ -49,5 +49,29 @@ On a physical iPhone 16 Pro running iOS 27.3.1:
 - `https://www.apple.com` loaded in Safari through the tunnel.
 
 This validates basic startup, local-network bypass, and real packet forwarding on a
-patched device. It does not validate acceptance on a vulnerable iOS release, every
-learning path, revocation parity, memory ceilings, or device-wide leak resistance.
+patched device. It is not a patched-client rejection test: the Safari result may
+have included already-cached content. Patched-device contrast testing remains open.
+
+## Unpatched-device VM test — 2026-12-26
+
+On a vPhone 3.4.1 VM (`iPhone17,3`, iOS 27.0.1 build `24A446`, not fixed for
+CVE-2026-114015), with the app locally signed as a research build:
+
+- First start initially failed with `NEVPNErrorDomain` code 1. The app now reloads
+  `NETunnelProviderManager` from preferences after saving and before calling
+  `startVPNTunnel`; the tunnel then started.
+- Balanced mode, observe-only off. PacketTunnel ran under the 50 MB jetsam limit
+  (about 18–26 MiB resident during the smoke test).
+- Safari loaded `https://www.apple.com` and `https://www.cloudflare.com` through
+  the full tunnel while the counter log showed successful local handshakes.
+- After Cloudflare loaded, counters were `tcp_intercepts=35`,
+  `tcp_local_rejections=0`, `tcp_upstream_failures=13`, `udp_quic_blocked=28`,
+  and `udp_passthrough_datagrams=43`. The non-zero `tcp_intercepts` value means
+  the guest accepted the malformed-leaf chain and completed the local TLS
+  handshake before forwarding to the validated origin.
+- Navigating to `https://self-signed.badssl.com` failed in Safari as expected,
+  and `tcp_upstream_failures` rose from 13 to 25. This confirms an invalid
+  upstream certificate is blocked and does not turn into passthrough.
+
+This is a VM smoke test, not proof of coverage of every system flow, mTLS,
+pinning, revocation parity, or physical-device battery/memory behavior.

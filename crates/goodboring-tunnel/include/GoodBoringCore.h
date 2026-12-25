@@ -18,6 +18,17 @@ typedef enum GbvProtectionMode {
 typedef void *GbvTunnelHandle;
 typedef void (*GbvPacketCallback)(void *context, const uint8_t *bytes, size_t length);
 
+typedef struct GbvTunnelStats {
+    uint64_t tcp_intercepts;
+    uint64_t tcp_local_rejections;
+    uint64_t tcp_upstream_failures;
+    uint64_t tcp_passthroughs;
+    uint64_t tcp_drops;
+    uint64_t udp_passthrough_datagrams;
+    uint64_t udp_quic_blocked;
+    uint64_t udp_dtls_blocked;
+} GbvTunnelStats;
+
 GbvTunnelHandle gbv_tunnel_start(
     uint32_t mode,
     bool observe_only,
@@ -27,6 +38,7 @@ GbvTunnelHandle gbv_tunnel_start(
 
 int32_t gbv_tunnel_input(GbvTunnelHandle handle, const uint8_t *bytes, size_t length);
 void gbv_tunnel_stop(GbvTunnelHandle handle);
+int32_t gbv_tunnel_stats(GbvTunnelHandle handle, GbvTunnelStats *out);
 size_t gbv_tunnel_last_error(char *buffer, size_t capacity);
 
 #ifdef __cplusplus

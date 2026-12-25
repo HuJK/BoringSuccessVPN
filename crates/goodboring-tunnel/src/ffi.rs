@@ -1,7 +1,37 @@
 use crate::engine::{PacketCallback, PacketWriter, TunnelConfig, TunnelHandle};
+use crate::stats::TunnelStatsSnapshot;
 use goodboring_core::policy::ProtectionMode;
 use std::ffi::{CString, c_char, c_void};
 use std::sync::Mutex;
+
+/// Counters mirroring `TunnelStatsSnapshot`, laid out for the C ABI.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct GbvTunnelStats {
+    pub tcp_intercepts: u64,
+    pub tcp_local_rejections: u64,
+    pub tcp_upstream_failures: u64,
+    pub tcp_passthroughs: u64,
+    pub tcp_drops: u64,
+    pub udp_passthrough_datagrams: u64,
+    pub udp_quic_blocked: u64,
+    pub udp_dtls_blocked: u64,
+}
+
+impl From<TunnelStatsSnapshot> for GbvTunnelStats {
+    fn from(value: TunnelStatsSnapshot) -> Self {
+        Self {
+            tcp_intercepts: value.tcp_intercepts,
+            tcp_local_rejections: value.tcp_local_rejections,
+            tcp_upstream_failures: value.tcp_upstream_failures,
+            tcp_passthroughs: value.tcp_passthroughs,
+            tcp_drops: value.tcp_drops,
+            udp_passthrough_datagrams: value.udp_passthrough_datagrams,
+            udp_quic_blocked: value.udp_quic_blocked,
+            udp_dtls_blocked: value.udp_dtls_blocked,
+        }
+    }
+}
 
 static LAST_ERROR: Mutex<Option<CString>> = Mutex::new(None);
 
@@ -119,6 +149,25 @@ pub unsafe extern "C" fn gbv_tunnel_last_error(buffer: *mut c_char, capacity: us
     message.len()
 }
 
+/// Copies the current counters into `out`. Returns 0 on success.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gbv_tunnel_stats(
+    handle: *mut TunnelHandle,
+    out: *mut GbvTunnelStats,
+) -> i32 {
+    if handle.is_null() || out.is_null() {
+        return -1;
+    }
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // SAFETY: the caller supplies a live handle and writable output slot.
+        let handle = unsafe { &*handle };
+        unsafe {
+            *out = handle.stats_snapshot().into();
+        }
+    }));
+    if result.is_ok() { 0 } else { -2 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,6 +182,10 @@ mod tests {
             let packet = [0x45u8; 20];
             assert_eq!(gbv_tunnel_input(handle, packet.as_ptr(), packet.len()), 0);
             assert_eq!(gbv_tunnel_input(handle, packet.as_ptr(), 3), -2);
+            let mut stats = GbvTunnelStats::default();
+            assert_eq!(gbv_tunnel_stats(handle, &mut stats), 0);
+            assert_eq!(stats, GbvTunnelStats::default());
+            assert_eq!(gbv_tunnel_stats(handle, std::ptr::null_mut()), -1);
             gbv_tunnel_stop(handle);
         }
     }

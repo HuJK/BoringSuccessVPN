@@ -6,9 +6,12 @@ import OSLog
 final class PacketTunnelProvider: NEPacketTunnelProvider {
     private let logger = Logger(subsystem: "org.hujk.goodboringvpn", category: "PacketTunnel")
     private let writeQueue = DispatchQueue(label: "org.hujk.goodboringvpn.packet-writes")
+    private let statsQueue = DispatchQueue(label: "org.hujk.goodboringvpn.stats")
     private let stateLock = NSLock()
     private var tunnel: GbvTunnelHandle?
     private var active = false
+    private var statsTimer: DispatchSourceTimer?
+    private var lastLoggedStats: StatsSnapshot?
 
     override func startTunnel(
         options: [String: NSObject]?,
@@ -58,6 +61,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             self.active = true
             self.stateLock.unlock()
             self.schedulePacketRead()
+            self.startStatsTimer()
             self.logger.info("GoodBoringCore started with mode \(rawMode), observeOnly=\(observeOnly)")
             TunnelLog.write("Rust engine started; packet reads scheduled")
             completionHandler(nil)
@@ -68,8 +72,12 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         with reason: NEProviderStopReason,
         completionHandler: @escaping () -> Void
     ) {
+        stopStatsTimer()
         stateLock.lock()
         TunnelLog.write("stopTunnel reason=\(reason.rawValue), engineError=\(lastEngineError())")
+        if let runningTunnel = tunnel, let stats = Self.readStats(from: runningTunnel) {
+            TunnelLog.write("final stats \(stats.summary)")
+        }
         active = false
         let runningTunnel = tunnel
         tunnel = nil
@@ -129,6 +137,41 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         return body(tunnel)
     }
 
+    private func startStatsTimer() {
+        stopStatsTimer()
+        let timer = DispatchSource.makeTimerSource(queue: statsQueue)
+        timer.schedule(deadline: .now() + .seconds(2), repeating: .seconds(2))
+        timer.setEventHandler { [weak self] in
+            self?.logStatsIfChanged()
+        }
+        statsTimer = timer
+        timer.resume()
+    }
+
+    private func stopStatsTimer() {
+        statsTimer?.cancel()
+        statsTimer = nil
+    }
+
+    private func logStatsIfChanged() {
+        guard let stats = currentStats(), stats != lastLoggedStats else { return }
+        lastLoggedStats = stats
+        TunnelLog.write("stats \(stats.summary)")
+    }
+
+    private func currentStats() -> StatsSnapshot? {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard active, let tunnel else { return nil }
+        return Self.readStats(from: tunnel)
+    }
+
+    private static func readStats(from tunnel: GbvTunnelHandle) -> StatsSnapshot? {
+        var raw = GbvTunnelStats()
+        guard gbv_tunnel_stats(tunnel, &raw) == 0 else { return nil }
+        return StatsSnapshot(raw)
+    }
+
     private func lastEngineError() -> String {
         var buffer = [CChar](repeating: 0, count: 1024)
         let length = gbv_tunnel_last_error(&buffer, buffer.count)
@@ -142,6 +185,35 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             code: code,
             userInfo: [NSLocalizedDescriptionKey: message]
         )
+    }
+}
+
+private struct StatsSnapshot: Equatable {
+    let tcpIntercepts: UInt64
+    let tcpLocalRejections: UInt64
+    let tcpUpstreamFailures: UInt64
+    let tcpPassthroughs: UInt64
+    let tcpDrops: UInt64
+    let udpPassthroughDatagrams: UInt64
+    let udpQuicBlocked: UInt64
+    let udpDtlsBlocked: UInt64
+
+    init(_ raw: GbvTunnelStats) {
+        tcpIntercepts = raw.tcp_intercepts
+        tcpLocalRejections = raw.tcp_local_rejections
+        tcpUpstreamFailures = raw.tcp_upstream_failures
+        tcpPassthroughs = raw.tcp_passthroughs
+        tcpDrops = raw.tcp_drops
+        udpPassthroughDatagrams = raw.udp_passthrough_datagrams
+        udpQuicBlocked = raw.udp_quic_blocked
+        udpDtlsBlocked = raw.udp_dtls_blocked
+    }
+
+    var summary: String {
+        "tcp_intercepts=\(tcpIntercepts) tcp_local_rejections=\(tcpLocalRejections) "
+            + "tcp_upstream_failures=\(tcpUpstreamFailures) tcp_passthroughs=\(tcpPassthroughs) "
+            + "tcp_drops=\(tcpDrops) udp_passthrough_datagrams=\(udpPassthroughDatagrams) "
+            + "udp_quic_blocked=\(udpQuicBlocked) udp_dtls_blocked=\(udpDtlsBlocked)"
     }
 }
 

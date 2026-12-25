@@ -4,5 +4,7 @@ mod engine;
 mod ffi;
 mod fragment;
 mod intercept;
+mod stats;
 
 pub use engine::{PacketWriter, TunnelConfig};
+pub use stats::TunnelStatsSnapshot;

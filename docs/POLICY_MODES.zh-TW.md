@@ -64,9 +64,13 @@ TLS 1.2 的伺服器 Certificate 訊息為明文。目前 manual、學習後拒�
 每張憑證都通過 DER 解析後，才釋放給 App。Malformed leaf 會在送達客户端前被
 阻斷，mTLS 不需終止客户端私鑰握手。
 
-TLS 1.3 的憑證加密，會交回原本已授權的 passthrough 政策。被動檢查不等於完整
-SecTrust／WebPKI 的 hostname、trust、revocation 或 CT 驗證；它是結構檢查，用來
-阻擋此 CVE 的畸形鏈，不取代客户端自身的正確驗證。
+未學習、未被手動例外排除的 TLS 流量，TLS 1.2 與 TLS 1.3 都先自我攔截：先以
+Rustls／WebPKI 完成上游驗證，再對客户端出示畸形葉憑證＋原站真實鏈。客户端接受
+就完成 MITM 轉發；客户端拒絕時，Strict 阻斷，Balanced／相容模式只記下 SNI＋
+JA4，等下次重試才走未保護的 passthrough。在這種已授權的 passthrough 路徑：
+TLS 1.2 可被動檢查明文 Certificate 結構；TLS 1.3 憑證已加密，只能標為未保護。
+被動檢查不等於完整 SecTrust／WebPKI 的 hostname、trust、revocation 或 CT
+驗證；它是結構檢查，用來阻擋此 CVE 的畸形鏈，不取代客户端自身的正確驗證。
 
 無法只由 ClientHello 判定客户端是否已修補。Balanced 使用「上游驗證成功＋客户端
 明確拒絕 malformed leaf」作為後續穿透訊號，TLS 1.2 再套用上述被動檢查。

@@ -82,7 +82,9 @@ final class VPNController: ObservableObject {
             VPNProfile.configure(selected, mode: mode, observeOnly: observeOnly)
             log("activate: saving profile")
             try await Self.save(selected)
-            log("activate: profile saved; calling startVPNTunnel")
+            log("activate: profile saved; reloading profile")
+            try await Self.reload(selected)
+            log("activate: profile reloaded; calling startVPNTunnel")
             self.manager = selected
             let options: [String: NSObject] = [
                 "mode": NSNumber(value: mode.rawValue),
@@ -142,6 +144,20 @@ final class VPNController: ObservableObject {
     private static func save(_ manager: NETunnelProviderManager) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             manager.saveToPreferences { error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: ())
+                }
+            }
+        }
+    }
+
+    /// A newly saved manager is stale until it is loaded again; calling
+    /// startVPNTunnel on the stale object fails with NEVPNErrorConfigurationInvalid.
+    private static func reload(_ manager: NETunnelProviderManager) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            manager.loadFromPreferences { error in
                 if let error {
                     continuation.resume(throwing: error)
                 } else {

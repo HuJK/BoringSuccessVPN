@@ -6,9 +6,11 @@ It does not patch iOS and must not be represented as complete protection.
 
 > **Current status: experimental on-device prototype, not production-ready.**
 > The Rust engine is linked into PacketTunnel and defaults to Balanced mode. Host and
-> packet-level tests pass. A Release build also starts on an iPhone 16 Pro running
-> iOS 27.3.1, preserves RoamRun, and loads apple.com. Vulnerable-client acceptance,
-> memory, and comprehensive leak behavior still require validation.
+> packet-level tests pass. A Release build starts on an iPhone 16 Pro running
+> iOS 27.3.1, preserves RoamRun, and keeps the tunnel up. A vPhone 3.4.1 VM running
+> unpatched iOS 27.0.1 accepted the malformed-leaf chain in Safari and loaded
+> apple.com and cloudflare.com through the tunnel. Patched-device contrast testing,
+> long-running memory behavior, and comprehensive leak testing still require validation.
 
 ## Implemented
 
@@ -18,9 +20,14 @@ It does not patch iOS and must not be represented as complete protection.
 - Strict, Balanced, Compatibility, plus a separate observe-only switch.
 - Non-TLS and measured third-party TLS pass; unknown/Apple QUIC drops outside Compatibility.
 - Upstream Rustls/WebPKI certificate-chain, hostname, and validity verification.
-- Passive TLS 1.2 passthrough inspection: ServerHello/Certificate bytes are held
-  until the chain parses; malformed leaves are blocked before reaching the app.
-  TLS 1.3 falls back to the selected passthrough policy.
+- Self-interception with the malformed-leaf chain for both TLS 1.2 and TLS 1.3,
+  after strict upstream Rustls/WebPKI validation. A client that rejects the local
+  handshake is blocked in Strict mode and learns an unprotected SNI + JA4 bypass in
+  Balanced/Compatibility mode; upstream validation failure never becomes passthrough.
+- Passive TLS 1.2 passthrough inspection on learned/manual passthrough paths:
+  ServerHello/Certificate bytes are held until the chain parses; malformed leaves
+  are blocked before reaching the app. TLS 1.3 cannot be inspected after encryption
+  and stays marked unprotected on those explicit passthrough paths.
 - Optional CRL input in the core API. The current CLI does not yet fetch/update
   CRLs or OCSP and therefore does not claim SecTrust revocation/CT parity.
 - Per-process ECDSA interception identity with no persistent trusted CA.
@@ -38,6 +45,8 @@ It does not patch iOS and must not be represented as complete protection.
   IPv6 extension-header traversal and overlap/expiry limits.
 - Per-datagram QUIC Initial / DTLS ClientHello candidate checks. Other UDP uses
   bounded NAT sessions; suspected handshakes block outside Compatibility mode.
+- Allocation-free tunnel counters exposed through the C ABI and written to
+  `packet-tunnel.log` for on-device validation.
 - XcodeGen iOS app and PacketTunnel extension with full IPv4/IPv6 route,
   full-tunnel profile installation, start/stop controls, and mode/observation settings.
   Local networks, multicast, APNs/cellular services, and Xcode device

@@ -1,3 +1,4 @@
+use crate::stats::TunnelStats;
 use anyhow::{Context, Result, bail};
 use goodboring_core::boringfail::BoringfailIdentity;
 use goodboring_core::policy::{Action, Destination, FlowPolicy, UpstreamValidation};
@@ -25,14 +26,20 @@ pub(crate) struct Interceptor {
     identity: BoringfailIdentity,
     upstream_config: Arc<ClientConfig>,
     policy: Mutex<FlowPolicy>,
+    stats: Arc<TunnelStats>,
 }
 
 impl Interceptor {
-    pub(crate) fn new(upstream_config: Arc<ClientConfig>, policy: FlowPolicy) -> Self {
+    pub(crate) fn new(
+        upstream_config: Arc<ClientConfig>,
+        policy: FlowPolicy,
+        stats: Arc<TunnelStats>,
+    ) -> Self {
         Self {
             identity: BoringfailIdentity::generate().expect("generate interception identity"),
             upstream_config,
             policy: Mutex::new(policy),
+            stats,
         }
     }
 
@@ -50,9 +57,13 @@ impl Interceptor {
                 };
                 return match action {
                     Action::PassThrough(reason) => {
+                        self.stats.inc_tcp_passthrough();
                         self.passthrough(client, original, buffered, reason).await
                     }
-                    _ => bail!("unrecognized TCP blocked: {error}"),
+                    _ => {
+                        self.stats.inc_tcp_drop();
+                        bail!("unrecognized TCP blocked: {error}")
+                    }
                 };
             }
         };
@@ -65,17 +76,25 @@ impl Interceptor {
         let action = self.policy.lock().await.evaluate_tcp(&destination, &hello);
         match action {
             Action::PassThrough(reason) => {
+                self.stats.inc_tcp_passthrough();
                 self.passthrough(client, original, encoded, reason).await
             }
-            Action::Drop(reason) => bail!("policy dropped TLS: {reason:?}"),
+            Action::Drop(reason) => {
+                self.stats.inc_tcp_drop();
+                bail!("policy dropped TLS: {reason:?}")
+            }
             Action::Intercept => {
                 if hello.has_encrypted_client_hello {
                     let action = self.policy.lock().await.evaluate_unsupported_tls();
                     return match action {
                         Action::PassThrough(reason) => {
+                            self.stats.inc_tcp_passthrough();
                             self.passthrough(client, original, encoded, reason).await
                         }
-                        _ => bail!("ECH blocked by Strict policy"),
+                        _ => {
+                            self.stats.inc_tcp_drop();
+                            bail!("ECH blocked by Strict policy")
+                        }
                     };
                 }
                 self.intercept(client, original, destination, hello, encoded)
@@ -133,6 +152,7 @@ impl Interceptor {
                     .lock()
                     .await
                     .note_upstream_validation_failed(&destination, &hello);
+                self.stats.inc_tcp_upstream_failure();
                 bail!("upstream validation failed; never passthrough: {error}");
             }
             Err(_) => {
@@ -140,6 +160,7 @@ impl Interceptor {
                     .lock()
                     .await
                     .note_upstream_validation_failed(&destination, &hello);
+                self.stats.inc_tcp_upstream_failure();
                 bail!("upstream TLS timeout; never passthrough");
             }
         };
@@ -150,6 +171,7 @@ impl Interceptor {
             .unwrap_or_default()
             .to_vec();
         if origin_chain.is_empty() {
+            self.stats.inc_tcp_drop();
             bail!("validated upstream presented no certificates");
         }
 
@@ -166,20 +188,27 @@ impl Interceptor {
             Ok(Ok(stream)) => stream,
             Ok(Err(error)) => {
                 if is_certificate_rejection(&error) {
+                    self.stats.inc_tcp_local_rejection();
                     self.policy.lock().await.note_client_rejected(
                         &destination,
                         &hello,
                         UpstreamValidation::Succeeded,
                     );
+                } else {
+                    self.stats.inc_tcp_drop();
                 }
                 bail!("local TLS rejected: {error}");
             }
-            Err(_) => bail!("local TLS timeout; no learning"),
+            Err(_) => {
+                self.stats.inc_tcp_drop();
+                bail!("local TLS timeout; no learning")
+            }
         };
         self.policy
             .lock()
             .await
             .note_mitm_succeeded(&destination, &hello);
+        self.stats.inc_tcp_intercept();
         let mut upstream = upstream;
         tokio::io::copy_bidirectional(&mut downstream, &mut upstream).await?;
         Ok(())
