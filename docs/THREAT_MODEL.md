@@ -14,11 +14,14 @@
 - Vulnerabilities in apps' independent TLS/QUIC implementations.
 - Malicious destinations, compromised trusted roots, device compromise, and
   attacks outside the network.
-- Apple/system flows that occur before tunnel startup, during restart, or in
-  mandatory system exclusion paths. Local-network and Xcode device-communication
-  traffic is also deliberately excluded to keep inbound LAN debugging usable.
-  Multicast, APNs/cellular services, and Balanced DTLS media flows are additional
-  unprotected compatibility exceptions.
+- Apple/system flows that occur before tunnel startup, during restart, or outside
+  the explicit default routes. `includeAllNetworks` and `enforceRoutes` are
+  disabled because they caused NECP packet drops on patched iOS 27.3.1, so
+  system-scoped flows are best-effort coverage rather than guaranteed capture.
+  Local-network, multicast, and Xcode device-communication traffic is
+  deliberately excluded to keep inbound LAN debugging usable. APNs/cellular
+  exclusion flags are currently inactive while `includeAllNetworks` is off, and
+  Balanced DTLS media flows are additional unprotected compatibility exceptions.
 - Traffic deliberately passed through for mTLS, compatibility, or pinning.
 - Certificate pinning behavior in every app. Pinning based on an already
   sanitized `SecTrust` chain needs specific real-device testing.

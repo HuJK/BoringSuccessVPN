@@ -9,8 +9,12 @@ It does not patch iOS and must not be represented as complete protection.
 > packet-level tests pass. A Release build starts on an iPhone 16 Pro running
 > iOS 27.3.1, preserves RoamRun, and keeps the tunnel up. A vPhone 3.4.1 VM running
 > unpatched iOS 27.0.1 accepted the malformed-leaf chain in Safari and loaded
-> apple.com and cloudflare.com through the tunnel. Patched-device contrast testing,
-> long-running memory behavior, and comprehensive leak testing still require validation.
+> apple.com and cloudflare.com through the tunnel. A vPhone 3.4.5 VM running patched
+> iOS 27.3.1 (`24C101`) rejected the local malformed-leaf handshake
+> (`tcp_local_rejections > 0`, `tcp_intercepts = 0`); Balanced learned the rejection
+> and passed later retries, while Strict kept blocking. Long-running memory behavior,
+> physical unpatched-device coverage, and comprehensive leak testing still require
+> validation.
 
 ## Implemented
 
@@ -47,11 +51,14 @@ It does not patch iOS and must not be represented as complete protection.
   bounded NAT sessions; suspected handshakes block outside Compatibility mode.
 - Allocation-free tunnel counters exposed through the C ABI and written to
   `packet-tunnel.log` for on-device validation.
-- XcodeGen iOS app and PacketTunnel extension with full IPv4/IPv6 route,
-  full-tunnel profile installation, start/stop controls, and mode/observation settings.
-  Local networks, multicast, APNs/cellular services, and Xcode device
-  communication bypass the tunnel so LAN port forwarding and debugging remain
-  reachable; these paths are unprotected. Balanced passes DTLS media traffic but
+- XcodeGen iOS app and PacketTunnel extension with explicit IPv4/IPv6 default
+  routes, start/stop controls, and mode/observation settings. Local networks,
+  multicast, and Xcode device communication bypass the tunnel through excluded
+  routes so LAN port forwarding and debugging remain reachable; these paths are
+  unprotected. `NEVPNProtocol.includeAllNetworks` and `enforceRoutes` are
+  deliberately disabled because they caused NECP packet drops on patched iOS
+  27.3.1; system-scoped flows outside the default route are therefore best-effort
+  coverage, not a guaranteed bypass list. Balanced passes DTLS media traffic but
   blocks unknown/Apple QUIC to encourage TCP fallback.
 
 ## Explicitly not implemented
@@ -65,9 +72,11 @@ It does not patch iOS and must not be represented as complete protection.
 - mTLS or channel-binding interception. Exact host/port manual bypass is needed
   and remains unprotected.
 - STARTTLS protocol parsers, transparent proxying, or production root/CRL updates.
-- Vulnerable-device acceptance, pinning compatibility tests, memory/jetsam
-  measurements, comprehensive leak tests, and App Store eligibility. A patched-device
-  Release smoke test passes, but is not proof of mitigation.
+- Physical vulnerable-device coverage, pinning compatibility tests, long-run
+  memory/jetsam measurements, comprehensive leak tests, and App Store eligibility.
+  VM tests cover only the tested Safari flows and VMs, not proof of mitigation.
+- System-service coverage through `includeAllNetworks`/`enforceRoutes`; both are
+  disabled after the NECP drops observed on patched iOS 27.3.1.
 
 Apple's [TN3120](https://developer.apple.com/documentation/technotes/tn3120-expected-use-cases-for-network-extension-packet-tunnel-providers)
 says packets read from `NEPacketTunnelFlow` are intended to be sent to a remote
@@ -152,9 +161,9 @@ TLS stacks but cannot distinguish two apps with the same fingerprint. The exact
 fingerprint database starts empty until rules are measured on real devices.
 
 See [the three-mode policy matrix](docs/POLICY_MODES.zh-TW.md). Observation mode
-(`--observe-only`) passes traffic without mitigation and is intended for initial
-fingerprint collection. On non-MDM packet tunnels there is no originating
-bundle ID/PID available to this core.
+(`--observe-only`) passes all traffic, including QUIC, DTLS, and unknown TCP,
+without mitigation; it is intended for initial fingerprint collection. On non-MDM
+packet tunnels there is no originating bundle ID/PID available to this core.
 
 Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 [docs/POLICY_MODES.zh-TW.md](docs/POLICY_MODES.zh-TW.md),

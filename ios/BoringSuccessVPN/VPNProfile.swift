@@ -18,7 +18,7 @@ enum ProtectionModeSetting: UInt32, CaseIterable, Identifiable {
 enum VPNProfile {
     static let providerBundleIdentifier = "org.hujk.goodboringvpn.PacketTunnel"
 
-    /// Applies the full-tunnel policy before a manager is saved to preferences.
+    /// Applies the routing policy before a manager is saved to preferences.
     static func configure(
         _ manager: NETunnelProviderManager,
         mode: ProtectionModeSetting,
@@ -31,9 +31,14 @@ enum VPNProfile {
             "mode": NSNumber(value: mode.rawValue),
             "observeOnly": NSNumber(value: observeOnly),
         ]
-        configuration.includeAllNetworks = true
+        // iOS 27.3.1 dropped all routed TCP under NECP when includeAllNetworks
+        // or enforceRoutes was enabled; no TCP reached utun and Safari reported
+        // that the device was offline. Route all non-local traffic through the
+        // default route installed by makeGoodBoringNetworkSettings() instead.
+        configuration.includeAllNetworks = false
         configuration.excludeLocalNetworks = true
-        configuration.enforceRoutes = true
+        // These exclusions only apply when includeAllNetworks is enabled. Keep
+        // them set in case a later OS fixes the NECP behavior.
         if #available(iOS 16.4, *) {
             configuration.excludeCellularServices = true
             configuration.excludeAPNs = true

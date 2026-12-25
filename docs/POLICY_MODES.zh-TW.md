@@ -26,8 +26,9 @@ TLS 分流。明確的非 TLS 流量直接穿透。解析失敗的疑似 TLS 與
 | 上游 DNS／TCP／TLS 驗證失敗 | **阻斷** | **阻斷** | **阻斷** |
 | STARTTLS 升級 | 目標是阻斷；尚未實作狀態追蹤 | 依不支援 TLS 政策；尚未實作 | 穿透；尚未實作 |
 
-「只觀察、不攔截」是獨立開關，不是第四種保護模式。開啟後流量只分類與穿透，
-**完全沒有 CVE 緩解效果**，適合先蒐集數天的流量樣本。
+「只觀察、不攔截」是獨立開關，不是第四種保護模式。開啟後 TLS、QUIC/DTLS 與
+未知 TCP 全部只穿透，不攔截也不阻斷，**完全沒有 CVE 緩解效果**，適合先蒐集數天
+的流量樣本。
 
 ## 指紋庫
 
@@ -96,12 +97,16 @@ QUIC Initial 可依 RFC 9001 的公開參數被動解開並提取 ClientHello，
   標示未保護；Compatibility 兩者皆穿透。即使同一 flow 先前是 STUN/RTP，之後
   出現 DTLS ClientHello 也仍會逐包重新判定。
 - 被阻斷的候選 flow 下游回覆也會被阻斷，避免只擋 Client → Server 方向。
-- 為降低影響，路由另外排除 RFC1918、CGNAT、loopback、link-local、ULA 與
-  multicast；APNs、電信服務與 Xcode device communication 也預設繞過，全部
-  屬於未保護例外。需要同時使用既有 WireGuard／Tailscale 時，應改用 remote
-  gateway，而非宣稱兩個 full-tunnel VPN 可共存。
+- 為降低影響，`NEPacketTunnelNetworkSettings` 另外排除 RFC1918、CGNAT、loopback、
+  link-local、ULA 與 multicast；LAN 與 Xcode device communication 走實體介面，
+  全部屬於未保護例外。在 iOS 27.3.1 vPhone VM 上，`includeAllNetworks` 與
+  `enforceRoutes` 會造成 NECP 丟包，TCP 完全進不了 utun，所以目前兩者都關閉，
+  由 explicit default route 提供 full-tunnel；APNs／電信服務的排除旗標在
+  `includeAllNetworks` 關閉時不生效，系統 scoped 流量也不保證被攔到。需要同時
+  使用既有 WireGuard／Tailscale 時，應改用 remote gateway，而非宣稱兩個
+  full-tunnel VPN 可共存。
 - IPv4／IPv6 分片會先在最多 32 flows、2 MiB、5 秒的 bounded reassembler 中
   重組；重疊、衝突、超限與過期分片丟棄。IPv6 hop-by-hop、routing、destination
   options 與 AH 前的 fragment header 也會處理，仍須實機驗證。
-- 私有封裝內層 TLS、VPN 啟動前已建立的 QUIC、以及繞過 VPN 的系統流量不在
-  這套逐包規則的保護範圍內。
+- 私有封裝內層 TLS、VPN 啟動前已建立的 QUIC、以及未落入 default route／被系統
+  scoped 的流量不在這套逐包規則的保護範圍內。

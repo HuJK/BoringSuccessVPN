@@ -48,7 +48,7 @@ struct ContentView: View {
                     LabeledContent("QUIC / HTTP/3", value: controller.mode == .compatibility ? "Pass" : "Drop")
                     LabeledContent("DTLS / media", value: controller.mode == .strict ? "Drop" : "Pass (unprotected)")
                     LabeledContent("Local network bypass", value: "On (unprotected)")
-                    LabeledContent("System services bypass", value: "On (unprotected)")
+                    LabeledContent("System traffic coverage", value: "Best-effort (unprotected gaps)")
                     LabeledContent("Upstream failure", value: "Drop")
                     LabeledContent("Learning expiry", value: "7 days")
                 }

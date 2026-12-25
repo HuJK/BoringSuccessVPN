@@ -1,8 +1,14 @@
 import NetworkExtension
 
-/// IP/DNS configuration applied before the validating data plane starts. NEVPNProtocol.includeAllNetworks and its exclusion controls are
-/// configured separately in the app profile. System-mandated exceptions and
-/// boot/restart windows still remain outside a packet tunnel's guarantees.
+/// IP/DNS configuration applied before the validating data plane starts.
+///
+/// Full-tunnel coverage comes from the explicit IPv4/IPv6 default routes below.
+/// The app deliberately leaves `NEVPNProtocol.includeAllNetworks` and
+/// `enforceRoutes` disabled: on patched iOS 27.3.1 those settings caused NECP
+/// packet drops, so no TCP reached utun. Local and multicast ranges are excluded
+/// explicitly to keep LAN and Xcode debugging traffic outside the tunnel.
+/// System-mandated exceptions and boot/restart windows still remain outside a
+/// packet tunnel's guarantees.
 func makeGoodBoringNetworkSettings() -> NEPacketTunnelNetworkSettings {
     let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "127.0.0.1")
 

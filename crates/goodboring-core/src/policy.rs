@@ -251,6 +251,9 @@ impl FlowPolicy {
     }
 
     pub fn evaluate_unknown_tcp(&self) -> Action {
+        if self.config.observe_only {
+            return Action::PassThrough(PassThroughReason::Observation);
+        }
         match self.config.unknown_tcp {
             UnknownFlowAction::Drop => Action::Drop(DropReason::UnknownTcp),
             UnknownFlowAction::PassThrough => {
@@ -260,6 +263,9 @@ impl FlowPolicy {
     }
 
     pub fn evaluate_unsupported_tls(&self) -> Action {
+        if self.config.observe_only {
+            return Action::PassThrough(PassThroughReason::Observation);
+        }
         match self.config.mode {
             ProtectionMode::Strict => Action::Drop(DropReason::UnsupportedTls),
             ProtectionMode::Balanced | ProtectionMode::Compatibility => {
@@ -273,6 +279,9 @@ impl FlowPolicy {
     }
 
     pub fn evaluate_quic_class(&self, class: TlsStackClass) -> Action {
+        if self.config.observe_only {
+            return Action::PassThrough(PassThroughReason::Observation);
+        }
         if class == TlsStackClass::KnownThirdParty {
             return Action::PassThrough(PassThroughReason::KnownThirdPartyQuic);
         }
@@ -287,6 +296,9 @@ impl FlowPolicy {
     /// impossible. Balanced keeps connectivity but explicitly leaves it outside
     /// the mitigation until passive DTLS certificate inspection exists.
     pub fn evaluate_dtls(&self) -> Action {
+        if self.config.observe_only {
+            return Action::PassThrough(PassThroughReason::Observation);
+        }
         if self.config.allow_quic_passthrough
             || matches!(
                 self.config.mode,
@@ -604,6 +616,22 @@ mod tests {
                 &Destination::new("example.com", 443).unwrap(),
                 &hello("unknown")
             ),
+            Action::PassThrough(PassThroughReason::Observation)
+        );
+        assert_eq!(
+            policy.evaluate_unknown_tcp(),
+            Action::PassThrough(PassThroughReason::Observation)
+        );
+        assert_eq!(
+            policy.evaluate_unsupported_tls(),
+            Action::PassThrough(PassThroughReason::Observation)
+        );
+        assert_eq!(
+            policy.evaluate_quic_class(TlsStackClass::KnownThirdParty),
+            Action::PassThrough(PassThroughReason::Observation)
+        );
+        assert_eq!(
+            policy.evaluate_dtls(),
             Action::PassThrough(PassThroughReason::Observation)
         );
     }
