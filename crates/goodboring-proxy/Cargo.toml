@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Development CONNECT proxy for GoodBoringVPN"
+description = "Development CONNECT proxy for BoringSuccessVPN"
 
 [dependencies]
 base64.workspace = true

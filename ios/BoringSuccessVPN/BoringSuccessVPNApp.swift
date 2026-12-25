@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct GoodBoringVPNApp: App {
+struct BoringSuccessVPNApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()

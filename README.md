@@ -1,6 +1,6 @@
-# GoodBoringVPN
+# BoringSuccessVPN
 
-GoodBoringVPN is an experimental, fail-closed **compensating control** for
+BoringSuccessVPN is an experimental, fail-closed **compensating control** for
 CVE-2026-114015 on Apple devices that cannot immediately install a fixed release.
 It does not patch iOS and must not be represented as complete protection.
 
@@ -119,7 +119,7 @@ cargo run -p goodboring-proxy -- --root-ca /absolute/path/test-ca.pem
 ```sh
 ./scripts/build-ios-core.sh
 ./scripts/generate-ios.sh
-open ios/GoodBoringVPN.xcodeproj
+open ios/BoringSuccessVPN.xcodeproj
 ```
 
 Select a development team and provisioning profiles with the Network Extension

@@ -18,7 +18,7 @@ use tracing::{info, warn};
 #[derive(Debug, Parser)]
 #[command(
     name = "goodboring-proxy",
-    about = "Fail-closed development CONNECT proxy for GoodBoringVPN",
+    about = "Fail-closed development CONNECT proxy for BoringSuccessVPN",
     long_about = None
 )]
 struct Arguments {
@@ -126,7 +126,7 @@ async fn main() -> Result<()> {
     let listener = TcpListener::bind(arguments.listen)
         .await
         .with_context(|| format!("failed to bind {}", arguments.listen))?;
-    info!(listen = %arguments.listen, ?mode, observe_only = arguments.observe_only, "GoodBoringVPN development proxy ready");
+    info!(listen = %arguments.listen, ?mode, observe_only = arguments.observe_only, "BoringSuccessVPN development proxy ready");
 
     loop {
         tokio::select! {

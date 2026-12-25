@@ -26,7 +26,7 @@ enum VPNProfile {
     ) {
         let configuration = NETunnelProviderProtocol()
         configuration.providerBundleIdentifier = providerBundleIdentifier
-        configuration.serverAddress = "GoodBoringVPN on-device validator"
+        configuration.serverAddress = "BoringSuccessVPN on-device validator"
         configuration.providerConfiguration = [
             "mode": NSNumber(value: mode.rawValue),
             "observeOnly": NSNumber(value: observeOnly),
@@ -43,6 +43,6 @@ enum VPNProfile {
         }
         manager.protocolConfiguration = configuration
         manager.isEnabled = true
-        manager.localizedDescription = "GoodBoringVPN"
+        manager.localizedDescription = "BoringSuccessVPN"
     }
 }

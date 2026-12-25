@@ -1,4 +1,4 @@
-//! Security-sensitive, platform-independent primitives for GoodBoringVPN.
+//! Security-sensitive, platform-independent primitives for BoringSuccessVPN.
 //!
 //! This crate deliberately does not provide a packet-tunnel data plane. The
 //! caller must apply policy before forwarding any bytes to a destination.

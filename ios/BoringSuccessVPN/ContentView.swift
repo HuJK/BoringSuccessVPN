@@ -54,11 +54,11 @@ struct ContentView: View {
                 }
 
                 Section("Important") {
-                    Text("GoodBoringVPN is a compensating control, not a patch for CVE-2026-114015. Manual passthrough and unrecognized traffic are unprotected.")
+                    Text("BoringSuccessVPN is a compensating control, not a patch for CVE-2026-114015. Manual passthrough and unrecognized traffic are unprotected.")
                     Text("Install an applicable fixed Apple release whenever one is available for this device.")
                 }
             }
-            .navigationTitle("GoodBoringVPN")
+            .navigationTitle("BoringSuccessVPN")
             .task { await controller.refresh() }
         }
     }

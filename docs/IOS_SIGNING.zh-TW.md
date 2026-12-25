@@ -6,7 +6,7 @@
 
 | Target | Bundle ID |
 | --- | --- |
-| GoodBoringVPN 主 App | `org.hujk.goodboringvpn` |
+| BoringSuccessVPN 主 App | `org.hujk.goodboringvpn` |
 | PacketTunnel 擴充套件 | `org.hujk.goodboringvpn.PacketTunnel` |
 
 主 App 與擴充套件都要啟用 **Network Extensions**，並在 Xcode 中勾選
@@ -24,9 +24,9 @@
 
 ## 建議：Xcode 自動簽章
 
-1. 開啟 `ios/GoodBoringVPN.xcodeproj`。
+1. 開啟 `ios/BoringSuccessVPN.xcodeproj`。
 2. 在 Xcode 登入自己的 Apple Developer 帳號。
-3. 分別選取 `GoodBoringVPN` 與 `PacketTunnel` targets。
+3. 分別選取 `BoringSuccessVPN` 與 `PacketTunnel` targets。
 4. 在 **Signing & Capabilities** 選取自己的 Team，啟用
    **Automatically manage signing**。
 5. 確認兩個 target 都有 **Network Extensions → Packet Tunnel**。
@@ -54,7 +54,7 @@ profiles，並啟用 App ID 的 Network Extensions capability。
 
 ```sh
 plutil -lint \
-  ios/GoodBoringVPN/GoodBoringVPN.entitlements \
+  ios/BoringSuccessVPN/BoringSuccessVPN.entitlements \
   ios/PacketTunnel/PacketTunnel.entitlements
 ```
 

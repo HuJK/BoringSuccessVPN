@@ -1,4 +1,4 @@
-name: GoodBoringVPN
+name: BoringSuccessVPN
 options:
   bundleIdPrefix: org.hujk
   deploymentTarget:
@@ -13,11 +13,11 @@ settings:
     DEVELOPMENT_TEAM: 356PBS9P78
     CODE_SIGN_STYLE: Automatic
 targets:
-  GoodBoringVPN:
+  BoringSuccessVPN:
     type: application
     platform: iOS
     sources:
-      - path: GoodBoringVPN
+      - path: BoringSuccessVPN
     dependencies:
       - target: PacketTunnel
         embed: true
@@ -25,7 +25,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.hujk.goodboringvpn
-        CODE_SIGN_ENTITLEMENTS: GoodBoringVPN/GoodBoringVPN.entitlements
+        CODE_SIGN_ENTITLEMENTS: BoringSuccessVPN/BoringSuccessVPN.entitlements
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         TARGETED_DEVICE_FAMILY: "1,2"
@@ -45,10 +45,10 @@ targets:
         INFOPLIST_FILE: PacketTunnel/Info.plist
         TARGETED_DEVICE_FAMILY: "1,2"
 schemes:
-  GoodBoringVPN:
+  BoringSuccessVPN:
     build:
       targets:
-        GoodBoringVPN: all
+        BoringSuccessVPN: all
         PacketTunnel: all
     run:
       config: Release

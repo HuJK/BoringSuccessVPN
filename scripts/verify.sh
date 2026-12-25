@@ -13,10 +13,10 @@ fi
 if [ "${SKIP_IOS:-0}" != 1 ]; then
     ./scripts/build-ios-core.sh
     ./scripts/generate-ios.sh
-    plutil -lint         ios/GoodBoringVPN/GoodBoringVPN.entitlements         ios/PacketTunnel/PacketTunnel.entitlements         ios/PacketTunnel/Info.plist
+    plutil -lint         ios/BoringSuccessVPN/BoringSuccessVPN.entitlements         ios/PacketTunnel/PacketTunnel.entitlements         ios/PacketTunnel/Info.plist
     xcodebuild \
-        -project ios/GoodBoringVPN.xcodeproj \
-        -scheme GoodBoringVPN \
+        -project ios/BoringSuccessVPN.xcodeproj \
+        -scheme BoringSuccessVPN \
         -destination 'generic/platform=iOS' \
         -configuration Debug \
         -derivedDataPath "${TMPDIR:-/tmp}/goodboring-derived" \

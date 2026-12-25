@@ -10,4 +10,4 @@ xcodegen \
     --project ios \
     --project-root ios \
     --cache-path "${TMPDIR:-/tmp}/goodboring-xcodegen-cache"
-echo "Generated ios/GoodBoringVPN.xcodeproj"
+echo "Generated ios/BoringSuccessVPN.xcodeproj"

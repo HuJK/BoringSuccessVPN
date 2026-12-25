@@ -3,7 +3,7 @@
 .DS_Store
 ios/.build/
 ios/build/
-ios/GoodBoringVPN.xcodeproj/
+ios/BoringSuccessVPN.xcodeproj/
 ios/Frameworks/
 *.xcuserstate
 xcuserdata/

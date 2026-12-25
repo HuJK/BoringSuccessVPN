@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "NEPacketTunnelProvider packet data plane for GoodBoringVPN"
+description = "NEPacketTunnelProvider packet data plane for BoringSuccessVPN"
 
 [lib]
 crate-type = ["rlib", "staticlib"]
