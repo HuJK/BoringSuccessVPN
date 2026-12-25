@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050B10"/><stop offset="1" stop-color="#000000"/></linearGradient>
+    <radialGradient id="light" cx="0.5" cy="0.42" r="0.6"><stop offset="0" stop-color="#D4FFE8"/><stop offset="0.5" stop-color="#5FE8A6"/><stop offset="1" stop-color="#1FAE70"/></radialGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0.6" stop-color="#5FE8A6" stop-opacity="0.45"/><stop offset="1" stop-color="#5FE8A6" stop-opacity="0"/></radialGradient>
+    <clipPath id="c1"><circle cx="512" cy="540" r="418"/></clipPath>
+    <clipPath id="c2"><circle cx="512" cy="524" r="344"/></clipPath>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <circle cx="512" cy="540" r="418" fill="#0B1E2A"/>
+  <g clip-path="url(#c1)"><g stroke="#03080C" stroke-width="12"><line x1="512" y1="540" x2="512.0" y2="100.0"/><line x1="512" y1="540" x2="823.1" y2="228.9"/><line x1="512" y1="540" x2="952.0" y2="540.0"/><line x1="512" y1="540" x2="823.1" y2="851.1"/><line x1="512" y1="540" x2="512.0" y2="980.0"/><line x1="512" y1="540" x2="200.9" y2="851.1"/><line x1="512" y1="540" x2="72.0" y2="540.0"/><line x1="512" y1="540" x2="200.9" y2="228.9"/></g></g>
+  <circle cx="512" cy="524" r="344" fill="#0F2A3A"/>
+  <g clip-path="url(#c2)"><g stroke="#0B1E2A" stroke-width="10"><line x1="512" y1="524" x2="649.8" y2="191.4"/><line x1="512" y1="524" x2="844.6" y2="386.2"/><line x1="512" y1="524" x2="844.6" y2="661.8"/><line x1="512" y1="524" x2="649.8" y2="856.6"/><line x1="512" y1="524" x2="374.2" y2="856.6"/><line x1="512" y1="524" x2="179.4" y2="661.8"/><line x1="512" y1="524" x2="179.4" y2="386.2"/><line x1="512" y1="524" x2="374.2" y2="191.4"/></g></g>
+  <circle cx="512" cy="510" r="276" fill="#14394D"/>
+  <circle cx="512" cy="500" r="262" fill="url(#glow)"/>
+  <circle cx="512" cy="500" r="206" fill="url(#light)"/>
+  <path d="M414 504 L484 574 L614 444" fill="none" stroke="#03121B" stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
